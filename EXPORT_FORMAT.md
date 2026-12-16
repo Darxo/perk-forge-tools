@@ -94,7 +94,9 @@ Current version: **1**.
 
 | Version | Changes |
 |---|---|
-| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json` |
+| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json`. Amended before the first publication: perk group `description` and `entries`, tooltip `perkGroupId` |
+
+Until the first dataset is published, format 1 may still be amended in place (no published data to stay compatible with). From the first publication on, every change bumps the version.
 
 # Datasets
 
@@ -209,6 +211,10 @@ Top level:
 | `script` | string or null | Script path of the perk in the game. Not needed for display |
 
 - 35 perks have an empty `perkGroups` (e.g. Mentor, Recover, Sergeant, Ethereal). They are obtained outside of perk groups, e.g. by enemies only or from other sources. The export does not say which; do not assume they are unavailable to players
+	- Most are NPC-only (e.g. Hardened gives Sergeant to enemy leaders, Forestbond to the Schrat)
+	- Some reach players in other ways (e.g. Realized Potential and Failed Potential, granted by Promised Potential)
+	- Some are leftovers a mod removed from all trees (e.g. Bear Down in Hardened). Do not confuse them with renamed perks: Hardened's "Shockwave" is `perk.rf_concussive_strikes`, renamed; Bear Down is a different perk
+	- A perk counts as a **tree perk** if it is in at least one perk group with a non-empty `name`
 - Perk descriptions of Hardened share a common structure, produced by the mod Unified Perk Descriptions:
 	- A flavor sentence first
 	- Then one or more sections, each headed by an underlined, colored label: `Passive:`, `Active:`, `One-Time Effect:`, `Clarification:` (e.g. `[color=#000ec1][u]Active:[/u][/color]`)
@@ -222,7 +228,16 @@ Top level:
 	"id": "pg.rf_cleaver",
 	"name": "Cleaver",
 	"icon": "ui/perk_groups/rf_cleaver.png",
-	"tree": [["perk.crippling_strikes"], [], [], ["perk.mastery.cleaver"], [], ["perk.rf_mauler"], []]
+	"description": "...",
+	"tree": [["perk.crippling_strikes"], [], [], ["perk.mastery.cleaver"], [], ["perk.rf_mauler"], []],
+	"entries": [
+		{ "id": 1, "type": "title", "text": "Cleaver" },
+		{ "id": 2, "type": "description", "text": "..." },
+		{ "id": 3, "type": "text", "text": "Tier 1:", "children": [
+			{ "id": 10, "type": "text", "icon": "ui/perks/perk_rf_crippling_strikes.png", "text": "Crippling Strikes" }
+		] },
+		{ "id": 4, "type": "text", "text": "Tier 2:", "children": [] }
+	]
 }
 ```
 
@@ -231,8 +246,11 @@ Top level:
 | `id` | string | Unique perk group ID |
 | `name` | string | Display name. Can be empty (e.g. enemy-only groups like `pg.rf_cleaver_enemy`) |
 | `icon` | string or null | Image path, relative to `gfx/` |
+| `description` | string | Group description in [Text Markup](#text-markup). Can be empty |
 | `tree` | string[][] | Perk IDs per perk tree row. Index 0 is the first row (earliest perks). Usually 7 rows; rows can be empty |
+| `entries` | array | The group's tooltip as the game shows it on hover (Dynamic Perks: title, description, one `Tier N:` line per tree row with the row's perks as `children`), see [Tooltip Entries](#tooltip-entries). Empty if the game failed to produce it |
 
+- In the game, a perk's tooltip lists the perk's named groups as hint lines (group icon, "`<name>` perk group"); hovering one opens the group tooltip. These lines are added at display time and are not part of the perk `description`: the website builds them from the perk's `perkGroups`
 - A perk can belong to several groups
 - Perk groups are a natural filter or grouping for the website (e.g. "show all Sword perks")
 - The `tree` tier is the perk's row in the perk tree. It has nothing to do with the user's tier list
@@ -255,11 +273,12 @@ The key format is `<modID>.<tooltipID>`, e.g. `mod_reforged.Concept.Reach`, `mod
 
 | Field | Type | Content |
 |---|---|---|
-| `name` | string or null | Tooltip title. For perk links: the perk name |
-| `description` | string | Text of all `description` entries, joined by `\n\n`. Empty for perk links and errors |
-| `entries` | array | All content lines of the tooltip, in display order (see [Tooltip Entries](#tooltip-entries)). Absent for perk links and errors |
+| `name` | string or null | Tooltip title. For perk links: the perk name. For perk group links: the group name |
+| `description` | string | Text of all `description` entries, joined by `\n\n`. Empty for perk links, perk group links and errors |
+| `entries` | array | All content lines of the tooltip, in display order (see [Tooltip Entries](#tooltip-entries)). Absent for perk links, perk group links and errors |
 | `contentType` | string | Optional. Kind of tooltip: `skill` (skill or effect), `ui-item` (item). Absent for concepts |
 | `perkId` | string | Only for links to a perk. Then the tooltip has no content of its own: show the perk with this ID from `perks` |
+| `perkGroupId` | string | Only for links to a perk group. Then the tooltip has no content of its own: show the `entries` of the perk group with this ID from `perkGroups` |
 | `error` | string | Only if the game failed to produce this tooltip. Message of the game error |
 
 Kinds of tooltips, by key:
@@ -267,6 +286,7 @@ Kinds of tooltips, by key:
 - `mod_msu.Skill+*`: skills and effects (e.g. an active skill a perk unlocks, an effect it applies). Usually title, description and several icon lines
 - `mod_msu.Item+*`: items. Title, description, item picture and stat lines
 - `mod_msu.Perk+*`: links to another perk. Carry `perkId`
+- `*.PerkGroup+*`: links to a perk group, with any mod prefix (e.g. `mod_reforged.PerkGroup+pg.rf_cleaver`). Carry `perkGroupId`
 - Others are possible from other mods (e.g. `mod_hardened.*`)
 
 `name` and `description` are enough for a simple display.
@@ -288,6 +308,7 @@ Entry types:
 - `title`: tooltip heading. Always the first entry
 - `description`: the main paragraph below the title
 - `text`: a line, usually with an `icon`. The bulk of skill and item tooltips
+	- Special case: `text` exactly `rf_divider` (no icon) is Reforged's separator. Display a horizontal line, not the text
 - `hint`: like `text`, styled differently in the game
 - `image`: a picture (item tooltips only). Fields: `image` (path relative to `gfx/ui/items/`), `isLarge` (bool)
 - `progressbar`: a bar (item tooltips only, e.g. durability or ammo). Fields: `value`, `valueMax`, `text`, `style`, `icon`
@@ -321,11 +342,13 @@ All texts (`description`, `text`) use the game's BBCode dialect. Newlines are `\
 - Tags nest (e.g. `[i]Costs [b][color=#8f1e1e]2 AP[/color][/b] to use[/i]`)
 - Link text can contain other tags
 - Every `KEY` in a `[tooltip=KEY]` exists in `tooltips`
+- **HTML character references**: the game displays texts as HTML, so references in the text are decoded there, and the export keeps them as they are. Decode them like an HTML parser does, including legacy forms without `;`
+	- Hardened writes `&nbsp–&nbsp` (no semicolons) for a minus as wide as `+`, e.g. `[color=#8f1e1e]&nbsp–&nbsp10%[/color]`
 - Colors in use:
 	- `#135213`: green, positive values
 	- `#8f1e1e`: red, negative values
-	- `#000ec1`: blue, section headings in perk descriptions (e.g. "Active:")
-	- `#1e468f`, `#4f1800`: other highlights
+	- `#000ec1`, `#4f1800`: section headings in perk descriptions (e.g. "Active:", "Passive:"). Detect sections by their label text, not by color
+	- `#1e468f`: other highlights
 	- These colors are chosen for the game's light parchment tooltip background. On a dark background, they need adjusting
 
 # Nested Tooltip Behavior in the Game
@@ -347,6 +370,7 @@ The website must work in all cases.
 
 # Known Issues
 
-- One tooltip fails: `mod_reforged.PerkGroup+pg.rf_cleaver` has an `error` (a Reforged perk group link that the game cannot resolve). Display its link as plain text
+- Tooltips can fail in the game; they then carry an `error`. Display their links as plain text
+	- Former case, fixed in the export: Hardened's `[Cleaver|PerkGroup+pg.rf_cleaver]` links get Reforged's prefix (`mod_reforged.PerkGroup+...`), but only Dynamic Perks defines that tooltip, so the game query failed. The export now resolves every `PerkGroup+` link to `perkGroupId`, whatever its prefix
 - Skill and item tooltips are generated for a placeholder character, not a real one. Some lines reflect that character's state (e.g. "Is content for now with being in reserve", "Was received on Round 0"). These lines are in the game data and are not filtered
 - Pictures of `image` entries (item tooltips, currently 2) are not exported. Skip `image` entries, or show a placeholder
