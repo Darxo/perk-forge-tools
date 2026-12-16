@@ -1,0 +1,352 @@
+# Introduction
+
+This export contains every perk of Battle Brothers, as it exists in a specific mod setup, together with every nested tooltip those perks link to.
+It is the data source for a **Perk Tier List Maker**: a website where users rank perks into tiers.
+
+The primary target is the mod **Hardened**.
+- **Battle Brothers** (Vanilla) is the base game.
+- **Reforged** is an overhaul mod for Battle Brothers. It adds and reworks many perks.
+- **Hardened** is a submod of Reforged. It adds and reworks further perks, and rewrites most perk descriptions.
+
+The final perk descriptions only exist inside a running game, after all mods have applied their changes. Reading them from the mod source code is not possible. The export therefore runs inside the game and writes the finished texts out.
+
+The export also works with Vanilla or Legends. Then perk groups and nested tooltips are absent (see [Optional Parts](#optional-parts)).
+
+# Goal of the Website
+
+- Show all perks with **Name**, **Icon** and **Description**
+- Let the user sort perks into tiers
+- Support **nested tooltips** like the game does:
+	- A perk description contains links (e.g. "[Reach]", "[Stunned]", "[Adrenaline]")
+	- Hovering a link opens a tooltip with a **Name** and a **Description**
+	- That tooltip can contain further links, to any depth
+	- Nested tooltips have no main icon. Their content lines can have small icons, like in the game
+
+# Overview
+
+Numbers from the export of Hardened 1.27.0:
+- 191 perks
+- 49 perk groups
+- 188 nested tooltips
+- 261 images
+
+# How the Data is Produced
+
+1. The mod `mod_perk_export` runs inside a started campaign (keybind `Ctrl+Shift+P` on the world map)
+2. It reads every perk definition (`::Const.Perks.LookupMap`)
+3. It finds every nested tooltip link in the descriptions and queries that tooltip the same way the game does on hover. It repeats this for links in those tooltips, until no new links appear
+4. It writes everything as JSON records into the game's `log.html`
+5. `tools/build_data.py` reassembles the records, writes `perks.json`, copies every referenced image out of the game's data archives, and registers the result as a **dataset** in the website's `datasets.json`
+
+The website consumes only the output of step 5.
+
+Usage:
+
+```
+python tools/build_data.py --data "<game>/data" --site "<website>/data"
+```
+
+| Argument | Content |
+|---|---|
+| `--data` | The game's `data` folder. Required |
+| `--site` | The website's data folder, holding `datasets.json` and one folder per dataset. Required |
+| `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
+| `--family` | Dataset family. Default: detected from the mod list (see [Datasets](#datasets)) |
+| `--version` | Dataset version. Default: version of the family's main mod; the game version for Vanilla |
+| `--label` | Display name. Default: `<Family> <version>`, e.g. `Hardened 1.27.0` |
+
+# Files
+
+```
+data/							The website's data folder (--site)
+	datasets.json				Index of all datasets
+	hardened-1.27.0/			One folder per dataset
+		perks.json				All data of this dataset, UTF-8
+		gfx/					All referenced images, at their in-game paths
+			ui/perks/perk_37.png
+			ui/perk_groups/rf_cleaver.png
+			ui/icons/melee_skill.png
+			skills/passive_03.png
+			...
+	reforged-0.9.3/
+		...
+```
+
+- Every image path in `perks.json` is relative to the dataset's `gfx/` (e.g. `ui/perks/perk_37.png` is the file `data/hardened-1.27.0/gfx/ui/perks/perk_37.png`)
+	- Exception: `[img]` tags inside texts contain the `gfx/` prefix (see [Text Markup](#text-markup))
+	- Exception: the `image` field of `image` entries is relative to `gfx/ui/items/`, and these files are not exported (see [Known Issues](#known-issues))
+- All images are PNG
+
+# Format Version
+
+One integer versions the whole format: the log records (mod → `build_data.py`) and `perks.json` / `datasets.json` (`build_data.py` → website).
+Current version: **1**.
+
+- The mod writes it into its meta record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`)
+- `perks.json` and each `datasets.json` entry record it, so the website knows a dataset's format before loading it
+- Published datasets stay online and cannot be re-exported once a mod version is gone. The website must therefore read **every** format version that has been published
+- On every format change:
+	1. Bump `FormatVersion` in the mod and `FORMAT_VERSION` in `build_data.py` together
+	2. Document the change here, with a note in [Format History](#format-history)
+	3. Teach the website to read the new version without dropping the old ones
+
+## Format History
+
+| Version | Changes |
+|---|---|
+| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json` |
+
+# Datasets
+
+Each run of `build_data.py` produces one dataset: one export of one mod setup.
+Datasets belong to a **family** (the main mod setup) and have a **version**.
+
+Family detection: the first of these mods that is installed decides; its version becomes the dataset version.
+
+| Mod ID | Family | Label |
+|---|---|---|
+| `mod_hardened` | `hardened` | Hardened |
+| `mod_reforged` | `reforged` | Reforged |
+| `mod_legends` | `legends` | Legends |
+| none of these | `vanilla` | Vanilla (version: the game version, `gameVersion`) |
+
+- Dataset ID: `<family>-<version>`, lowercase, characters other than `a-z 0-9 . _ -` replaced by `-`
+- Building a dataset whose ID exists replaces it completely
+
+## datasets.json
+
+```json
+{
+	"defaultFamily": "hardened",
+	"families": [
+		{ "id": "hardened", "label": "Hardened" },
+		{ "id": "reforged", "label": "Reforged" }
+	],
+	"datasets": [
+		{ "id": "hardened-1.28.0", "family": "hardened", "version": "1.28.0", "label": "Hardened 1.28.0", "generated": "2027-01-10T12:00:00+00:00", "formatVersion": 1 },
+		{ "id": "hardened-1.27.0", "family": "hardened", "version": "1.27.0", "label": "Hardened 1.27.0", "generated": "2026-12-16T19:34:31+00:00", "formatVersion": 1 },
+		{ "id": "reforged-0.9.3", "family": "reforged", "version": "0.9.3", "label": "Reforged 0.9.3", "generated": "2026-12-16T20:10:00+00:00", "formatVersion": 1 }
+	]
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `defaultFamily` | string | Family shown by default: the first family with a dataset, in the order Hardened, Reforged, Legends, Vanilla, others |
+| `families` | array | Families that have at least one dataset, in that order. `id`, `label` |
+| `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release) |
+
+Dataset fields: `id` (folder name), `family`, `version`, `label`, `generated` and `formatVersion` (as in `perks.json`).
+The newest dataset of a family is that family's default.
+
+# perks.json
+
+Top level:
+
+```json
+{
+	"formatVersion": 1,
+	"generated": "2026-12-16T19:34:31+00:00",
+	"gameVersion": "1.5.1.7",
+	"dataset": { "id": "hardened-1.27.0", "family": "hardened", "version": "1.27.0", "label": "Hardened 1.27.0" },
+	"mods": [
+		{ "id": "mod_hardened", "name": "Hardened", "version": "1.27.0" },
+		{ "id": "mod_msu", "name": "Modding Standards & Utilities (MSU)", "version": "1.9.0" },
+		{ "id": "mod_reforged", "name": "Reforged", "version": "0.9.3" }
+	],
+	"perks": [ ... ],
+	"perkGroups": [ ... ],
+	"tooltips": { ... }
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `formatVersion` | integer | Version of this format, see [Format Version](#format-version) |
+| `generated` | string | ISO 8601 UTC time of the build script run |
+| `gameVersion` | string | Battle Brothers version, as the game reports it (`::GameInfo.getVersionNumber()`, e.g. `1.5.1.7`) |
+| `dataset` | object | This dataset's `id`, `family`, `version`, `label` (as in `datasets.json`) |
+| `mods` | array | Every mod registered with Modern Hooks during the export, sorted by name (case-insensitive). See [Mod](#mod) |
+| `perks` | array | All perks, sorted by name |
+| `perkGroups` | array | All perk groups, sorted by name. Empty without Dynamic Perks |
+| `tooltips` | object | Tooltip key -> tooltip. Empty without Nested Tooltips |
+
+## Mod
+
+| Field | Type | Content |
+|---|---|---|
+| `id` | string | Mod ID as registered with Modern Hooks (e.g. `mod_reforged`) |
+| `name` | string | Display name |
+| `version` | string | Version string. Usually semantic (e.g. `1.0.0-beta.2`); old-style mods may have a plain number (e.g. `19.1`) |
+
+- Includes mods registered the old way (`::mods_registerMod`), because Modern Hooks takes those over
+- Mods that never register (pure file replacements) cannot be detected and are missing
+- Includes Perk Export itself (`mod_perk_export`) and Modern Hooks (`mod_modern_hooks`)
+- Includes entries that Modern Hooks registers on its own:
+	- `vanilla`: the base game. Its version is reshaped to fit semantic versioning (`1.5.1.7` becomes `1.5.1-7`); use `gameVersion` for display
+	- One entry per owned DLC, e.g. `dlc_warriors_of_the_north`, always version `1.0.0`
+
+## Perk
+
+```json
+{
+	"id": "perk.adrenaline",
+	"name": "Adrenaline",
+	"icon": "ui/perks/perk_37.png",
+	"description": "Feel the adrenaline rushing through your veins!\n\n[color=#000ec1][u]Active:[/u][/color]\n• Unlock [tooltip=mod_msu.Skill+adrenaline_skill]Adrenaline[/tooltip]",
+	"perkGroups": ["pg.rf_unstoppable"],
+	"script": "scripts/skills/perks/perk_adrenalin"
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `id` | string | Unique perk ID. Stable across exports and game versions; use it as the key for saved tier lists |
+| `name` | string | Display name |
+| `icon` | string | Image path, relative to `gfx/` |
+| `description` | string | Description in [Text Markup](#text-markup) |
+| `perkGroups` | string[] | IDs of the perk groups containing this perk. May be empty |
+| `script` | string or null | Script path of the perk in the game. Not needed for display |
+
+- 35 perks have an empty `perkGroups` (e.g. Mentor, Recover, Sergeant, Ethereal). They are obtained outside of perk groups, e.g. by enemies only or from other sources. The export does not say which; do not assume they are unavailable to players
+- Perk descriptions of Hardened share a common structure, produced by the mod Unified Perk Descriptions:
+	- A flavor sentence first
+	- Then one or more sections, each headed by an underlined, colored label: `Passive:`, `Active:`, `One-Time Effect:`, `Clarification:` (e.g. `[color=#000ec1][u]Active:[/u][/color]`)
+	- Section lines start with `•` (U+2022)
+	- Optional requirement section: `[color=#8f1e1e][u]Requires:[/u][/color][color=#8f1e1e] Axe[/color]`
+
+## Perk Group
+
+```json
+{
+	"id": "pg.rf_cleaver",
+	"name": "Cleaver",
+	"icon": "ui/perk_groups/rf_cleaver.png",
+	"tree": [["perk.crippling_strikes"], [], [], ["perk.mastery.cleaver"], [], ["perk.rf_mauler"], []]
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `id` | string | Unique perk group ID |
+| `name` | string | Display name. Can be empty (e.g. enemy-only groups like `pg.rf_cleaver_enemy`) |
+| `icon` | string or null | Image path, relative to `gfx/` |
+| `tree` | string[][] | Perk IDs per perk tree row. Index 0 is the first row (earliest perks). Usually 7 rows; rows can be empty |
+
+- A perk can belong to several groups
+- Perk groups are a natural filter or grouping for the website (e.g. "show all Sword perks")
+- The `tree` tier is the perk's row in the perk tree. It has nothing to do with the user's tier list
+
+## Tooltip
+
+Key of the `tooltips` object: the link target, exactly as it appears in `[tooltip=KEY]` (see [Text Markup](#text-markup)).
+The key format is `<modID>.<tooltipID>`, e.g. `mod_reforged.Concept.Reach`, `mod_msu.Skill+adrenaline_skill`. Treat keys as opaque strings.
+
+```json
+"mod_reforged.Concept.Reach": {
+	"name": "Reach",
+	"description": "Reach is a depiction of how far ...\n\nGain [color=#135213]15%[/color] more [tooltip=mod_reforged.Concept.MeleeSkill]Melee Skill[/tooltip] when ...",
+	"entries": [
+		{ "id": 1, "type": "title", "text": "Reach" },
+		{ "id": 2, "type": "description", "text": "Reach is a depiction of how far ..." }
+	]
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `name` | string or null | Tooltip title. For perk links: the perk name |
+| `description` | string | Text of all `description` entries, joined by `\n\n`. Empty for perk links and errors |
+| `entries` | array | All content lines of the tooltip, in display order (see [Tooltip Entries](#tooltip-entries)). Absent for perk links and errors |
+| `contentType` | string | Optional. Kind of tooltip: `skill` (skill or effect), `ui-item` (item). Absent for concepts |
+| `perkId` | string | Only for links to a perk. Then the tooltip has no content of its own: show the perk with this ID from `perks` |
+| `error` | string | Only if the game failed to produce this tooltip. Message of the game error |
+
+Kinds of tooltips, by key:
+- `mod_reforged.Concept.*`: game concepts (e.g. Reach, Fatigue, Surrounding). Title and description only
+- `mod_msu.Skill+*`: skills and effects (e.g. an active skill a perk unlocks, an effect it applies). Usually title, description and several icon lines
+- `mod_msu.Item+*`: items. Title, description, item picture and stat lines
+- `mod_msu.Perk+*`: links to another perk. Carry `perkId`
+- Others are possible from other mods (e.g. `mod_hardened.*`)
+
+`name` and `description` are enough for a simple display.
+For a display that matches the game, render `entries` instead: skill tooltips put most of their information (costs, effects) into `text` entries, not into the description.
+
+### Tooltip Entries
+
+Each entry is one line or block of a tooltip, in the game's tooltip format.
+
+| Field | Type | Content |
+|---|---|---|
+| `type` | string | `title`, `description`, `text`, `hint`, `image`, `progressbar` |
+| `id` | integer | Game-internal line ID. Not unique, not needed for display. Absent in some child entries |
+| `text` | string | Text in [Text Markup](#text-markup). Absent for `image` |
+| `icon` | string | Optional. Small icon shown left of the text. Relative to `gfx/` |
+| `children` | array | Optional. Nested entries, displayed indented below this entry |
+
+Entry types:
+- `title`: tooltip heading. Always the first entry
+- `description`: the main paragraph below the title
+- `text`: a line, usually with an `icon`. The bulk of skill and item tooltips
+- `hint`: like `text`, styled differently in the game
+- `image`: a picture (item tooltips only). Fields: `image` (path relative to `gfx/ui/items/`), `isLarge` (bool)
+- `progressbar`: a bar (item tooltips only, e.g. durability or ammo). Fields: `value`, `valueMax`, `text`, `style`, `icon`
+
+Entries with `children`:
+```json
+{
+	"id": 10, "type": "text", "icon": "ui/icons/special.png",
+	"text": "Gain the [tooltip=mod_msu.Skill+rf_between_the_eyes_effect]Between the Eyes[/tooltip] effect",
+	"children": [
+		{ "type": "text", "icon": "ui/icons/chance_to_hit_head.png", "id": 10, "text": "The next melee attack has ..." },
+		{ "type": "text", "icon": "ui/icons/warning.png", "id": 20, "text": "Will expire upon ..." }
+	]
+}
+```
+
+# Text Markup
+
+All texts (`description`, `text`) use the game's BBCode dialect. Newlines are `\n`.
+
+| Tag | Meaning |
+|---|---|
+| `[tooltip=KEY]text[/tooltip]` | Nested tooltip link. Display `text` as a link; on hover, show `tooltips[KEY]` |
+| `[imgtooltip=KEY]path[/imgtooltip]` | Image link: show the image at `path`; on hover, show `tooltips[KEY]`. Not present in the current export |
+| `[color=#rrggbb]...[/color]` | Text color |
+| `[b]...[/b]` | Bold |
+| `[i]...[/i]` | Italic |
+| `[u]...[/u]` | Underline |
+| `[img]gfx/...png[/img]` | Inline image. Path includes the `gfx/` prefix (e.g. `[img]gfx/ui/tooltips/money.png[/img]`) |
+
+- Tags nest (e.g. `[i]Costs [b][color=#8f1e1e]2 AP[/color][/b] to use[/i]`)
+- Link text can contain other tags
+- Every `KEY` in a `[tooltip=KEY]` exists in `tooltips`
+- Colors in use:
+	- `#135213`: green, positive values
+	- `#8f1e1e`: red, negative values
+	- `#000ec1`: blue, section headings in perk descriptions (e.g. "Active:")
+	- `#1e468f`, `#4f1800`: other highlights
+	- These colors are chosen for the game's light parchment tooltip background. On a dark background, they need adjusting
+
+# Nested Tooltip Behavior in the Game
+
+For reference, when imitating the game:
+- Hovering a link opens its tooltip after a short delay
+- After a further delay, the tooltip **locks**: the mouse can then move into it and hover its links, which opens the next tooltip on top
+- This forms a stack. Leaving a tooltip closes it and every tooltip above it
+- Links can form cycles (A links to B, B links to A). Opening the same tooltip again is allowed; the stack only grows by user action
+
+# Optional Parts
+
+The export needs only **Modern Hooks** and **MSU**. It adapts to the other installed mods:
+- Without **Dynamic Perks** (e.g. Vanilla, Legends): `perkGroups` is empty, and every perk's `perkGroups` is `[]`
+- Without **Nested Tooltips**: `tooltips` is empty, and texts contain no `[tooltip]` tags
+- `mods` lists what was installed
+
+The website must work in all cases.
+
+# Known Issues
+
+- One tooltip fails: `mod_reforged.PerkGroup+pg.rf_cleaver` has an `error` (a Reforged perk group link that the game cannot resolve). Display its link as plain text
+- Skill and item tooltips are generated for a placeholder character, not a real one. Some lines reflect that character's state (e.g. "Is content for now with being in reserve", "Was received on Round 0"). These lines are in the game data and are not filtered
+- Pictures of `image` entries (item tooltips, currently 2) are not exported. Skip `image` entries, or show a placeholder
