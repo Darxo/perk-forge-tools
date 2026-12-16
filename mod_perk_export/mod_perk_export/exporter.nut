@@ -1,0 +1,275 @@
+// parseString encodes links as [<tag as 3-digit bytes>=<"modID.tooltipID" as 3-digit bytes>]text[/<tag as 3-digit bytes>]
+local OpenTagRegex = regexp("\\[(\\d+)=(\\d+)\\]");
+local CloseTagRegex = regexp("\\[/(\\d+)\\]");
+// Applied after decoding: plain images ([img], [imgsmall], ...) and image links
+local ImgRegex = regexp("\\[img\\w*\\]([^\\[]+)\\[/img\\w*\\]");
+local ImgTooltipRegex = regexp("\\[imgtooltip=[^\\]]+\\]([^\\[]+)\\[/imgtooltip\\]");
+
+local function decode( _digits )
+{
+	local ret = "";
+	for (local i = 0; i + 3 <= _digits.len(); i += 3)
+	{
+		ret += format("%c", _digits.slice(i, i + 3).tointeger());
+	}
+	return ret;
+}
+
+// "coui://gfx/ui/icons/x.png", "gfx/ui/icons/x.png" and "ui/icons/x.png" all become "ui/icons/x.png"
+local function normalizeImagePath( _path )
+{
+	if (_path.find("coui://") == 0) _path = _path.slice(7);
+	if (_path.find("gfx/") == 0) _path = _path.slice(4);
+	return _path;
+}
+
+::PerkExport.Exporter <- {
+	RunID = 0,
+	Seq = 0,
+	Queue = [],			// Tooltip keys ("modID.tooltipID") waiting to be resolved
+	Queued = {},		// Every key ever queued
+	ImagesUsed = {},	// Normalized image paths
+	HasNestedTooltips = false,
+
+	function run()
+	{
+		this.HasNestedTooltips = "NestedTooltips" in ::getroottable();
+		if (this.HasNestedTooltips && ::MSU.getDummyPlayer() == null)
+		{
+			::logError("PerkExport: no dummy player. Start or load a campaign and export from the world map.");
+			return;
+		}
+
+		this.RunID = ::Math.rand(100000, 999999);
+		this.Seq = 0;
+		this.Queue = [];
+		this.Queued = {};
+		this.ImagesUsed = {};
+
+		this.emit({
+			type = "meta",
+			formatVersion = ::PerkExport.FormatVersion,
+			gameVersion = ::GameInfo.getVersionNumber(),	// e.g. "1.5.1.7"; the "vanilla" mod entry has it reshaped to "1.5.1-7"
+			mods = this.getModVersions(),
+		});
+
+		local perkCount = 0;
+		foreach (perkDef in ::Const.Perks.LookupMap)
+		{
+			this.emit(this.exportPerk(perkDef));
+			++perkCount;
+		}
+
+		local groupCount = 0;
+		if ("DynamicPerks" in ::getroottable())
+		{
+			foreach (group in ::DynamicPerks.PerkGroups.getAll())
+			{
+				this.emit(this.exportPerkGroup(group));
+				++groupCount;
+			}
+		}
+
+		local tooltipCount = 0;
+		while (this.Queue.len() != 0 && tooltipCount < ::PerkExport.MaxTooltips)
+		{
+			this.emit(this.exportTooltip(this.Queue.remove(0)));
+			++tooltipCount;
+		}
+
+		local images = [];
+		foreach (path, _ in this.ImagesUsed) images.push(path);
+
+		this.emit({
+			type = "end",
+			records = this.Seq + 1,
+			perks = perkCount,
+			perkGroups = groupCount,
+			tooltips = tooltipCount,
+			truncated = this.Queue.len() != 0,
+			images = images,
+		});
+		::logWarning(format("PerkExport %i done: %i perks, %i perk groups, %i tooltips", this.RunID, perkCount, groupCount, tooltipCount));
+	}
+
+	function exportPerk( _perkDef )
+	{
+		local icon = "Icon" in _perkDef ? _perkDef.Icon : null;
+		if (icon != null) this.useImage(icon);
+		return {
+			type = "perk",
+			id = _perkDef.ID,
+			script = "Script" in _perkDef ? _perkDef.Script : null,
+			name = _perkDef.Name,
+			icon = icon == null ? null : normalizeImagePath(icon),
+			description = this.processText(_perkDef.Tooltip),
+			perkGroups = "PerkGroupIDs" in _perkDef ? _perkDef.PerkGroupIDs : [],
+		};
+	}
+
+	function exportPerkGroup( _group )
+	{
+		local icon = _group.getIcon();
+		if (icon != null && icon != "") this.useImage(icon);
+		return {
+			type = "perkGroup",
+			id = _group.getID(),
+			name = _group.getName(),
+			icon = icon == null || icon == "" ? null : normalizeImagePath(icon),
+			tree = _group.getTree(),
+		};
+	}
+
+	function exportTooltip( _key )
+	{
+		local dot = _key.find(".");
+		local modID = _key.slice(0, dot);
+		local elementID = _key.slice(dot + 1);
+		local ret = { type = "tooltip", key = _key };
+
+		// Perk links point to perks that are exported anyway; their live tooltip only adds dummy player hints
+		if (elementID.find("Perk+") == 0)
+		{
+			local filename = ::MSU.System.Tooltips.parseExtraDataForNestedTooltip(elementID.slice(5)).filename;
+			if (filename in ::MSU.NestedTooltips.PerkIDByFilename)
+			{
+				ret.perkId <- ::MSU.NestedTooltips.PerkIDByFilename[filename];
+				return ret;
+			}
+		}
+
+		try
+		{
+			local entries = ::TooltipEvents.onQueryMSUTooltipData({ modId = modID, elementId = elementID });
+			if (entries == null)
+			{
+				ret.error <- "tooltip returned null";
+				return ret;
+			}
+
+			local clean = [];
+			foreach (entry in entries)
+			{
+				if (typeof entry == "table" && "contentType" in entry)
+				{
+					if (!("contentType" in ret) && entry.contentType != "msu-nested-notify-show-hide") ret.contentType <- entry.contentType;
+					continue;
+				}
+				clean.push(entry);
+			}
+			ret.entries <- this.processEntries(clean);
+		}
+		catch (_error)
+		{
+			ret.error <- _error + "";
+		}
+		return ret;
+	}
+
+	// Decodes links, queues their tooltips and records used images
+	function processText( _text )
+	{
+		if (typeof _text != "string") return _text;
+
+		if (this.HasNestedTooltips)
+		{
+			_text = ::MSU.String.regexReplace(_text, OpenTagRegex, function( _full, _tag, _id ) {
+				local key = decode(_id);
+				::PerkExport.Exporter.queueTooltip(key);
+				return "[" + decode(_tag) + "=" + key + "]";
+			});
+			_text = ::MSU.String.regexReplace(_text, CloseTagRegex, @(_full, _tag) "[/" + decode(_tag) + "]");
+		}
+
+		local match;
+		local pos = 0;
+		while (match = ImgRegex.capture(_text, pos))
+		{
+			this.useImage(_text.slice(match[1].begin, match[1].end));
+			pos = match[0].end;
+		}
+
+		pos = 0;
+		while (match = ImgTooltipRegex.capture(_text, pos))
+		{
+			this.useImage(_text.slice(match[1].begin, match[1].end));
+			pos = match[0].end;
+		}
+		return _text;
+	}
+
+	function processIcon( _icon )
+	{
+		if (typeof _icon != "string") return _icon;
+
+		local ret = this.processText(_icon);
+		if (ret == _icon) this.useImage(_icon);	// A plain path, not an image link
+		return ret;
+	}
+
+	function processEntries( _entries )
+	{
+		local ret = [];
+		foreach (entry in _entries)
+		{
+			ret.push(typeof entry == "table" ? this.processEntry(entry) : entry);
+		}
+		return ret;
+	}
+
+	function processEntry( _entry )
+	{
+		local ret = {};
+		foreach (key, value in _entry)
+		{
+			if (key == "icon") value = this.processIcon(value);
+			else if (key == "icons" && typeof value == "array") value = value.map(@(_icon) ::PerkExport.Exporter.processIcon(_icon));
+			else if (typeof value == "string") value = this.processText(value);
+			else if (typeof value == "array") value = this.processEntries(value);
+			else if (typeof value == "table") value = this.processEntry(value);
+			ret[key] <- value;
+		}
+		return ret;
+	}
+
+	function queueTooltip( _key )
+	{
+		if (_key in this.Queued) return;
+		this.Queued[_key] <- true;
+		this.Queue.push(_key);
+	}
+
+	function useImage( _path )
+	{
+		this.ImagesUsed[normalizeImagePath(_path)] <- true;
+	}
+
+	function getModVersions()
+	{
+		local ret = [];
+		foreach (mod in ::Hooks.getMods())
+		{
+			ret.push({
+				id = mod.getID(),
+				name = mod.getName(),
+				version = mod.getVersionString(),
+			});
+		}
+		ret.sort(@(_a, _b) _a.name <=> _b.name);
+		return ret;
+	}
+
+	// One record per log line, split into numbered parts if longer than ChunkSize
+	function emit( _record )
+	{
+		local json = ::PerkExport.JSON.encode(_record);
+		local size = ::PerkExport.ChunkSize;
+		local parts = ::Math.max(1, (json.len() + size - 1) / size);
+		for (local i = 0; i < parts; ++i)
+		{
+			local chunk = json.slice(i * size, ::Math.min((i + 1) * size, json.len()));
+			::logInfo("PERKEXPORT " + this.RunID + " " + this.Seq + " " + i + " " + parts + " " + chunk);
+		}
+		++this.Seq;
+	}
+};
