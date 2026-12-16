@@ -4,6 +4,8 @@ local CloseTagRegex = regexp("\\[/(\\d+)\\]");
 // Applied after decoding: plain images ([img], [imgsmall], ...) and image links
 local ImgRegex = regexp("\\[img\\w*\\]([^\\[]+)\\[/img\\w*\\]");
 local ImgTooltipRegex = regexp("\\[imgtooltip=[^\\]]+\\]([^\\[]+)\\[/imgtooltip\\]");
+// Every link in its final form, after decoding: [tooltip=KEY] and [imgtooltip=KEY]
+local LinkRegex = regexp("\\[(img)?tooltip=([^\\]]+)\\]");
 
 local function decode( _digits )
 {
@@ -221,6 +223,19 @@ local function normalizeImagePath( _path )
 			this.useImage(_text.slice(match[1].begin, match[1].end));
 			pos = match[0].end;
 		}
+
+		// Queue every link, also those a mod wrote as plain markup instead of through parseString
+		// (e.g. Reforged's perk names in perk group tooltips)
+		if (this.HasNestedTooltips)
+		{
+			pos = 0;
+			while (match = LinkRegex.capture(_text, pos))
+			{
+				this.queueTooltip(_text.slice(match[2].begin, match[2].end));
+				pos = match[0].end;
+			}
+		}
+
 		return _text;
 	}
 

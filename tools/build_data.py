@@ -15,6 +15,7 @@ from pathlib import Path
 
 LINE = re.compile(rb"PERKEXPORT (\d+) (\d+) (\d+) (\d+) ([^<]*)")
 FORMAT_VERSION = 1  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
+LINK = re.compile(r"\[(?:img)?tooltip=([^\]]+)\]")
 
 # Main mods in priority order: the first one installed names the dataset family.
 # "vanilla" is registered by Modern Hooks itself, so it is always present and acts as the fallback.
@@ -220,6 +221,8 @@ def main():
     index = register_dataset(args.site, dataset, generated)
 
     errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}
+    linked = set(LINK.findall(json.dumps([perks, groups, list(tooltips.values())], ensure_ascii=False)))
+    missing = sorted(linked - tooltips.keys())
     print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
     print(f"{len(perks)} perks, {len(groups)} perk groups, {len(tooltips)} tooltips, {len(end['images'])} images")
     print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families")
@@ -227,7 +230,8 @@ def main():
         print("WARNING: tooltip limit reached, some links were not followed")
     for key, error in errors.items():
         print(f"tooltip error {key}: {error}")
-
+    if missing:
+        print(f"WARNING: {len(missing)} linked tooltips were not exported, e.g. {', '.join(missing[:3])}")
 
 if __name__ == "__main__":
     main()

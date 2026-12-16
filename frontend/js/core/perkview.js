@@ -61,21 +61,28 @@ export function tooltipContent(ds, key) {
 	return content;
 }
 
-// The game's perk group tooltip (Dynamic Perks): title, description, then the perks of each tree row
+// The game's perk group tooltip (Dynamic Perks): title, description, then the perks of each tree row.
+// Unlike the game, those perks are hoverable: their lines are matched by name to the perks of this group's tree.
 export function groupTooltip(ds, group) {
-	return renderEntries(ds, group.entries?.length ? group.entries : [{ type: "title", text: group.name }]);
+	const perkByName = new Map();
+	for (const id of group.tree.flat()) {
+		const perk = ds.perkById.get(id);
+		if (perk) perkByName.set(perk.name, perk.id);
+	}
+	return renderEntries(ds, group.entries?.length ? group.entries : [{ type: "title", text: group.name }], perkByName);
 }
 
-function renderEntries(ds, entries) {
+// perkByName (optional): lines whose text is one of these perk names become links to that perk
+function renderEntries(ds, entries, perkByName = null) {
 	const content = document.createDocumentFragment();
 	for (const entry of entries) {
-		const node = renderEntry(ds, entry);
+		const node = renderEntry(ds, entry, perkByName);
 		if (node) content.append(node);
 	}
 	return content;
 }
 
-function renderEntry(ds, entry) {
+function renderEntry(ds, entry, perkByName) {
 	switch (entry.type) {
 		case "title":
 			return el("div", "tt-title", renderText(entry.text ?? "", ds));
@@ -91,10 +98,16 @@ function renderEntry(ds, entry) {
 			const line = el("div", entry.type === "hint" ? "tt-line tt-hint" : "tt-line");
 			if (entry.icon) line.append(entryIcon(ds, entry.icon));
 			line.append(el("span", "tt-text", renderText((entry.text ?? "").replace(/\n+$/, ""), ds)));
+
+			const perkId = perkByName?.get(entry.text);
+			if (perkId) {
+				line.classList.add("tt-perk-line");
+				line.dataset.perk = perkId;
+			}
 			if (!entry.children?.length) return line;
 
 			const block = document.createDocumentFragment();
-			block.append(line, el("div", "tt-children", renderEntries(ds, entry.children)));
+			block.append(line, el("div", "tt-children", renderEntries(ds, entry.children, perkByName)));
 			return block;
 		}
 	}

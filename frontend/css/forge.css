@@ -166,6 +166,13 @@ main {
 .tt-icon { width: 20px; height: 20px; flex: none; margin-top: .1rem; }
 .tt-hint { color: var(--ink-dim); font-style: italic; }
 .tt-children { margin-left: 1.6rem; }
+.tt-perk-line { cursor: help; }
+.tt-perk-line .tt-text {
+	color: var(--link);
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+}
+.tt-perk-line:hover .tt-text { text-decoration-style: solid; }
 .tt-divider {
 	margin: .4rem 0;
 	border: 0;
