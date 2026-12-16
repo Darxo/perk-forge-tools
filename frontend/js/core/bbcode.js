@@ -4,6 +4,32 @@ const TAG = /\[(\/?)([a-z]+)(?:=([^\]]*))?\]/g;
 const KNOWN = new Set(["color", "b", "i", "u", "img", "tooltip", "imgtooltip"]);
 const IMAGE_TAGS = /\[(img|imgtooltip)(?:=[^\]]*)?\][^\[]*\[\/\1\]/g;
 
+// The game shows texts as HTML, so character references work there: Hardened writes "&nbsp–&nbsp" for a minus as wide as "+".
+// A textarea decodes them exactly like the game's HTML parser, also legacy forms without ";", and never creates elements.
+const decoder = document.createElement("textarea");
+
+function decodeEntities(str) {
+	if (!str.includes("&")) return str;
+	decoder.innerHTML = str;
+	return decoder.value;
+}
+
+// In the game's font "+" has wide side bearings; web fonts draw it tight.
+// A padded span gives it the width the game shows, matching the minus Hardened pads with &nbsp.
+const PLUS_SIGN = /\+(?=\d)/;
+
+function appendLine(parent, line) {
+	line.split(PLUS_SIGN).forEach((part, i) => {
+		if (i > 0) {
+			const sign = document.createElement("span");
+			sign.className = "sign-plus";
+			sign.textContent = "+";
+			parent.append(sign);
+		}
+		if (part) parent.append(part);
+	});
+}
+
 export function renderText(text, ds) {
 	const root = document.createDocumentFragment();
 	const stack = [{ tag: null, node: root }];
@@ -17,9 +43,9 @@ export function renderText(text, ds) {
 			image.path += str;
 			return;
 		}
-		str.split("\n").forEach((line, i) => {
+		decodeEntities(str).split("\n").forEach((line, i) => {
 			if (i > 0) top().append(document.createElement("br"));
-			if (line) top().append(line);
+			if (line) appendLine(top(), line);
 		});
 	};
 
@@ -66,7 +92,7 @@ export function renderText(text, ds) {
 
 // Text without markup and without image paths, for searching
 export function plainText(text) {
-	return text.replace(IMAGE_TAGS, "").replace(TAG, "");
+	return decodeEntities(text.replace(IMAGE_TAGS, "").replace(TAG, ""));
 }
 
 function openTag(tag, arg, ds) {

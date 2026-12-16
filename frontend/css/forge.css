@@ -14,6 +14,7 @@
 	--ink-dim: #5c4a35;
 	--link: #6a3b0c;
 	--font: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+	--sign-pad: .25em;	/* space around "+" before numbers; about the width of the &nbsp around Hardened's minus */
 }
 
 * { box-sizing: border-box; }
@@ -129,6 +130,7 @@ main {
 }
 .tt-link:hover { text-decoration-style: solid; }
 .inline-img { height: 1.1em; vertical-align: -.15em; }
+.sign-plus { padding: 0 var(--sign-pad); }
 
 /* Tooltips */
 .tooltip {
