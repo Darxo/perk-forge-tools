@@ -1,0 +1,188 @@
+/* Perk Forge: dark wood page, parchment for everything with game text (the game's text colors are made for parchment) */
+:root {
+	--bg: #17110c;
+	--bg-light: #2a1e14;
+	--wood: #3a2a1c;
+	--line: #5a4329;
+	--text: #e6d8b8;
+	--text-dim: #a8977a;
+	--gold: #c9a24a;
+	--parchment: #ecdfbf;
+	--parchment-dark: #dccaa0;
+	--parchment-edge: #8a6d43;
+	--ink: #2a1f14;
+	--ink-dim: #5c4a35;
+	--link: #6a3b0c;
+	--font: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+
+body {
+	min-height: 100vh;
+	background: radial-gradient(ellipse at top, var(--bg-light), var(--bg) 70%) fixed;
+	color: var(--text);
+	font: 16px/1.45 var(--font);
+}
+
+a { color: var(--gold); }
+
+/* Header */
+.site-header {
+	display: flex;
+	align-items: baseline;
+	gap: 1rem;
+	padding: .75rem 1.5rem;
+	background: linear-gradient(var(--wood), var(--bg-light));
+	border-bottom: 2px solid var(--line);
+	box-shadow: 0 2px 8px #0008;
+}
+.brand {
+	color: var(--gold);
+	font-size: 1.4rem;
+	font-weight: bold;
+	letter-spacing: .03em;
+	text-decoration: none;
+}
+.dataset-label { color: var(--text-dim); }
+
+main {
+	max-width: 1400px;
+	margin: 0 auto;
+	padding: 1.5rem;
+}
+.status { color: var(--text-dim); }
+.error {
+	padding: 1rem;
+	background: #4a1712;
+	border: 1px solid #8f1e1e;
+	border-radius: 4px;
+	white-space: pre-wrap;
+}
+
+/* Parchment surfaces */
+.parchment {
+	background: linear-gradient(var(--parchment), var(--parchment-dark));
+	color: var(--ink);
+	border: 1px solid var(--parchment-edge);
+	border-radius: 3px;
+	box-shadow: 0 2px 6px #000a;
+}
+
+/* Perk cards */
+.perk-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+	gap: 1rem;
+	align-items: start;
+}
+.perk-card { padding: .75rem 1rem; }
+.perk-card-head {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	margin-bottom: .5rem;
+}
+.perk-icon { width: 48px; height: 48px; flex: none; }
+.perk-name { margin: 0; font-size: 1.15rem; }
+.perk-desc { font-size: .95rem; }
+
+.perk-groups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .25rem .75rem;
+	margin: .6rem 0 0;
+	padding: .5rem 0 0;
+	border-top: 1px solid #0002;
+	color: var(--ink-dim);
+	font-size: .85rem;
+	list-style: none;
+}
+.perk-groups li { display: flex; align-items: center; gap: .3rem; }
+.group-icon { width: 20px; height: 20px; }
+
+.other-perks { margin-top: 2rem; }
+.other-perks > summary {
+	margin-bottom: 1rem;
+	color: var(--text-dim);
+	font-size: 1.1rem;
+	cursor: pointer;
+}
+
+/* Perk tiles */
+.perk-tile {
+	padding: 0;
+	line-height: 0;
+	background: #0004;
+	border: 1px solid var(--line);
+	cursor: pointer;
+}
+.perk-tile:hover { border-color: var(--gold); }
+
+/* Text markup */
+.tt-link {
+	color: var(--link);
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+	cursor: help;
+}
+.tt-link:hover { text-decoration-style: solid; }
+.inline-img { height: 1.1em; vertical-align: -.15em; }
+
+/* Tooltips */
+.tooltip {
+	position: fixed;
+	z-index: 1000;
+	max-width: 26rem;
+	padding: .6rem .8rem;
+	font-size: .95rem;
+	pointer-events: none;	/* until locked, the mouse passes through, like in the game */
+}
+.tooltip.locked { pointer-events: auto; }
+.tooltip::before {	/* lock progress: fills up until the tooltip can be entered */
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 3px;
+	width: 0;
+	background: var(--gold);
+	animation: tooltip-lock var(--lock-delay) linear forwards;
+}
+.tooltip.locked::before { width: 100%; animation: none; }
+@keyframes tooltip-lock { to { width: 100%; } }
+
+.tt-title { margin-bottom: .35rem; font-size: 1.05rem; font-weight: bold; }
+.tt-desc { margin-bottom: .4rem; }
+.tt-line {
+	display: flex;
+	align-items: flex-start;
+	gap: .4rem;
+	margin: .2rem 0;
+}
+.tt-icon { width: 20px; height: 20px; flex: none; margin-top: .1rem; }
+.tt-hint { color: var(--ink-dim); font-style: italic; }
+.tt-children { margin-left: 1.6rem; }
+.tt-divider {
+	margin: .4rem 0;
+	border: 0;
+	border-top: 1px solid var(--parchment-edge);
+	opacity: .6;
+}
+.tt-bar { display: flex; align-items: center; gap: .4rem; margin: .3rem 0; }
+.tt-bar-track {
+	position: relative;
+	flex: 1;
+	height: 1.2rem;
+	background: #0003;
+	border: 1px solid var(--parchment-edge);
+}
+.tt-bar-fill { height: 100%; background: #7a6a4a; }
+.tt-bar-text {
+	position: absolute;
+	inset: 0;
+	text-align: center;
+	font-size: .8rem;
+	line-height: 1.2rem;
+}

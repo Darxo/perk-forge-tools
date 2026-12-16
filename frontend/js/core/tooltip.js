@@ -1,0 +1,118 @@
+// Nested tooltips that behave like the game's (FRONTEND_PLAN.md, "Nested tooltips"):
+// - hover a link: its tooltip opens after OPEN_DELAY
+// - after LOCK_DELAY the tooltip locks: the mouse can enter it and hover its links, which opens the next one on top
+// - leaving a tooltip closes it and every tooltip above it
+// Unlocked tooltips ignore the mouse (pointer-events: none), so the pointer falls through them, as in the game.
+const OPEN_DELAY = 300;
+const LOCK_DELAY = 500;
+const CLOSE_GRACE = 200;	// time to cross the gap between a link and its tooltip
+const MARGIN = 8;
+const ANCHOR = "[data-tt], [data-perk]";
+
+const stack = [];	// { el, anchor, lockTimer }; index 0 was opened from the page
+let resolve = () => null;
+let pending = null;	// { anchor, timer }: a link waiting for OPEN_DELAY
+let closeTimer = null;
+let lastTarget = null;
+let initialized = false;
+
+// resolver(anchor) returns the tooltip content as a DOM node, or null for no tooltip
+export function initTooltips(resolver) {
+	resolve = resolver;
+	closeAbove(-1);
+	if (initialized) return;
+	initialized = true;
+
+	document.addEventListener("pointermove", event => update(event.target));
+	document.documentElement.addEventListener("mouseleave", closeAll);
+	window.addEventListener("blur", closeAll);
+	window.addEventListener("scroll", closeAll, { capture: true, passive: true });
+}
+
+function update(target) {
+	lastTarget = target;
+
+	if (keepLevel(target) < stack.length - 1) {
+		closeTimer ??= setTimeout(() => {
+			closeTimer = null;
+			closeAbove(keepLevel(lastTarget));
+		}, CLOSE_GRACE);
+	} else if (closeTimer) {
+		clearTimeout(closeTimer);
+		closeTimer = null;
+	}
+
+	const anchor = target instanceof Element ? target.closest(ANCHOR) : null;
+	if (anchor === pending?.anchor) return;
+	cancelPending();
+	if (anchor && !stack.some(t => t.anchor === anchor)) {
+		pending = {
+			anchor,
+			timer: setTimeout(() => {
+				pending = null;
+				open(anchor);
+			}, OPEN_DELAY),
+		};
+	}
+}
+
+// Highest stack index the pointer is in: over the tooltip itself or over the link that opened it
+function keepLevel(target) {
+	for (let i = stack.length - 1; i >= 0; i--) {
+		if (stack[i].el.contains(target) || stack[i].anchor.contains(target)) return i;
+	}
+	return -1;
+}
+
+function open(anchor) {
+	if (!anchor.isConnected) return;
+	closeAbove(stack.findIndex(t => t.el.contains(anchor)));	// -1: link on the page
+
+	const content = resolve(anchor);
+	if (!content) return;
+
+	const el = document.createElement("div");
+	el.className = "tooltip parchment";
+	el.style.setProperty("--lock-delay", `${LOCK_DELAY}ms`);
+	el.append(content);
+	document.body.append(el);
+	place(el, anchor);
+
+	stack.push({ el, anchor, lockTimer: setTimeout(() => el.classList.add("locked"), LOCK_DELAY) });
+}
+
+// Below the link if it fits, else above it, else pinned to the window
+function place(el, anchor) {
+	const rect = anchor.getBoundingClientRect();
+	const width = el.offsetWidth;
+	const height = el.offsetHeight;
+	const viewWidth = document.documentElement.clientWidth;
+	const viewHeight = document.documentElement.clientHeight;
+
+	let top = rect.bottom + 2;
+	if (top + height > viewHeight - MARGIN) top = rect.top - height - 2;
+	if (top < MARGIN) top = Math.max(MARGIN, viewHeight - height - MARGIN);
+	const left = Math.max(MARGIN, Math.min(rect.left, viewWidth - width - MARGIN));
+
+	el.style.left = `${left}px`;
+	el.style.top = `${top}px`;
+}
+
+function closeAbove(level) {
+	while (stack.length > level + 1) {
+		const tooltip = stack.pop();
+		clearTimeout(tooltip.lockTimer);
+		tooltip.el.remove();
+	}
+}
+
+function closeAll() {
+	cancelPending();
+	closeAbove(-1);
+}
+
+function cancelPending() {
+	if (!pending) return;
+	clearTimeout(pending.timer);
+	pending = null;
+}
