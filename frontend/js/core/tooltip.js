@@ -7,7 +7,7 @@ const OPEN_DELAY = 300;
 const LOCK_DELAY = 500;
 const CLOSE_GRACE = 200;	// time to cross the gap between a link and its tooltip
 const MARGIN = 8;
-const ANCHOR = "[data-tt], [data-perk]";
+const ANCHOR = "[data-tt], [data-perk], [data-group]";
 
 const stack = [];	// { el, anchor, lockTimer }; index 0 was opened from the page
 let resolve = () => null;

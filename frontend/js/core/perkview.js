@@ -22,10 +22,14 @@ export function perkTile(ds, perk) {
 	return tile;
 }
 
-// For initTooltips: [data-tt] = nested tooltip key, [data-perk] = perk ID
+// For initTooltips: [data-tt] = nested tooltip key, [data-group] = perk group ID, [data-perk] = perk ID
 export function tooltipResolver(ds) {
 	return anchor => {
 		if (anchor.dataset.tt) return tooltipContent(ds, anchor.dataset.tt);
+		if (anchor.dataset.group) {
+			const group = ds.groupById.get(anchor.dataset.group);
+			return group ? groupTooltip(ds, group) : null;
+		}
 		const perk = ds.perkById.get(anchor.dataset.perk);
 		return perk ? perkTooltip(ds, perk) : null;
 	};
@@ -46,11 +50,20 @@ export function tooltipContent(ds, key) {
 		const perk = ds.perkById.get(tooltip.perkId);
 		return perk ? perkTooltip(ds, perk) : null;
 	}
+	if (tooltip.perkGroupId) {
+		const group = ds.groupById.get(tooltip.perkGroupId);
+		return group ? groupTooltip(ds, group) : null;
+	}
 	if (tooltip.entries) return renderEntries(ds, tooltip.entries);
 
 	const content = document.createDocumentFragment();
 	content.append(el("div", "tt-title", tooltip.name ?? ""), el("div", "tt-desc", renderText(tooltip.description ?? "", ds)));
 	return content;
+}
+
+// The game's perk group tooltip (Dynamic Perks): title, description, then the perks of each tree row
+export function groupTooltip(ds, group) {
+	return renderEntries(ds, group.entries?.length ? group.entries : [{ type: "title", text: group.name }]);
 }
 
 function renderEntries(ds, entries) {
@@ -108,7 +121,8 @@ function groupList(ds, perk) {
 	if (!groups.length) return null;
 	const list = el("ul", "perk-groups");
 	for (const group of groups) {
-		const item = el("li");
+		const item = el("li", "tt-link");
+		item.dataset.group = group.id;
 		if (group.icon) item.append(image(ds, group.icon, "", "group-icon"));
 		item.append(group.name);
 		list.append(item);

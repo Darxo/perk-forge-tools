@@ -111,12 +111,26 @@ local function normalizeImagePath( _path )
 	{
 		local icon = _group.getIcon();
 		if (icon != null && icon != "") this.useImage(icon);
+
+		// The group's own tooltip, as the game shows it on hover (title, description, perks per tree row)
+		local entries = [];
+		try
+		{
+			entries = this.processEntries(_group.getTooltip());
+		}
+		catch (_error)
+		{
+			::logWarning("PerkExport: tooltip of perk group " + _group.getID() + " failed: " + _error);
+		}
+
 		return {
 			type = "perkGroup",
 			id = _group.getID(),
 			name = _group.getName(),
 			icon = icon == null || icon == "" ? null : normalizeImagePath(icon),
+			description = this.processText(_group.getDescription()),
 			tree = _group.getTree(),
+			entries = entries,
 		};
 	}
 
@@ -126,6 +140,18 @@ local function normalizeImagePath( _path )
 		local modID = _key.slice(0, dot);
 		local elementID = _key.slice(dot + 1);
 		local ret = { type = "tooltip", key = _key };
+
+		// Perk group links point to perk groups that are exported anyway, with their tooltip.
+		// Mods write them with their own prefix (e.g. mod_reforged.PerkGroup+...), where the game query can fail
+		if (elementID.find("PerkGroup+") == 0 && "DynamicPerks" in ::getroottable())
+		{
+			local groupID = elementID.slice(10);	// after "PerkGroup+"
+			if (::DynamicPerks.PerkGroups.findById(groupID) != null)
+			{
+				ret.perkGroupId <- groupID;
+				return ret;
+			}
+		}
 
 		// Perk links point to perks that are exported anyway; their live tooltip only adds dummy player hints
 		if (elementID.find("Perk+") == 0)

@@ -172,13 +172,14 @@ def main():
     groups = sorted((r for r in records if r["type"] == "perkGroup"), key=lambda r: r["name"])
     tooltips = {r.pop("key"): r for r in records if r["type"] == "tooltip"}
     perk_names = {p["id"]: p["name"] for p in perks}
+    group_names = {g["id"]: g["name"] for g in groups}
 
     for record in [*perks, *groups, *tooltips.values()]:
         del record["type"]
     for tooltip in tooltips.values():
         entries = tooltip.get("entries", [])
         title = next((e.get("text") for e in entries if e.get("type") == "title"), None)
-        tooltip["name"] = perk_names.get(tooltip.get("perkId"), title)
+        tooltip["name"] = perk_names.get(tooltip.get("perkId")) or group_names.get(tooltip.get("perkGroupId")) or title
         tooltip["description"] = "\n\n".join(
             e["text"] for e in entries if e.get("type") == "description" and e.get("text"))
 
