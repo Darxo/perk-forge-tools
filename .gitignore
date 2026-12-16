@@ -1,5 +1,6 @@
 BB Log
 .bbbuilder/
+frontend/data
 READMETEMPLATE.txt
 *.sublime-workspace
 *.zip
