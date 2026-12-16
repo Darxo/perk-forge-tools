@@ -1,0 +1,232 @@
+"""Build a Perk Forge dataset from a Perk Export run in Battle Brothers' log.html.
+
+Takes the last export in the log, checks that it is complete, writes perks.json,
+copies every image it references out of the game's data folder, and registers
+the dataset in the website's datasets.json. See EXPORT_FORMAT.md.
+"""
+import argparse
+import html
+import json
+import re
+import shutil
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+LINE = re.compile(rb"PERKEXPORT (\d+) (\d+) (\d+) (\d+) ([^<]*)")
+FORMAT_VERSION = 1  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
+
+# Main mods in priority order: the first one installed names the dataset family.
+# "vanilla" is registered by Modern Hooks itself, so it is always present and acts as the fallback.
+FAMILIES = [
+    ("hardened", "Hardened", "mod_hardened"),
+    ("reforged", "Reforged", "mod_reforged"),
+    ("legends", "Legends", "mod_legends"),
+    ("vanilla", "Vanilla", "vanilla"),
+]
+UNSAFE = re.compile(r"[^a-z0-9._-]+")
+
+
+def read_records(log_path):
+    runs = {}
+    for match in LINE.finditer(log_path.read_bytes()):
+        run, seq, part, parts = (int(x) for x in match.groups()[:4])
+        runs.setdefault(run, {}).setdefault(seq, [None] * parts)[part] = match.group(5)
+    if not runs:
+        raise SystemExit(f"No PERKEXPORT lines in {log_path}")
+
+    run = list(runs)[-1]  # dicts keep insertion order: the last export in the log
+    records = []
+    for seq in range(len(runs[run])):
+        pieces = runs[run].get(seq)
+        if pieces is None or None in pieces:
+            raise SystemExit(f"Export {run}: record {seq} is missing or incomplete")
+        # Bytes are joined before decoding: a split may fall inside a UTF-8 character
+        records.append(json.loads(html.unescape(b"".join(pieces).decode("utf-8"))))
+
+    end = records[-1]
+    if end.get("type") != "end" or end.get("records") != len(records):
+        raise SystemExit(f"Export {run} is incomplete (no end record, or the record count differs)")
+    return records
+
+
+class GameFiles:
+    """Loose files in data/ first, then archives in name order, the later archive winning."""
+
+    def __init__(self, data_dir):
+        self.data_dir = data_dir
+        self.archives = {}
+        self.index = {}
+        for archive in sorted([*data_dir.glob("*.dat"), *data_dir.glob("*.zip")], key=lambda p: p.name.lower()):
+            try:
+                zf = zipfile.ZipFile(archive)
+            except zipfile.BadZipFile:
+                print(f"skipped, not a zip: {archive.name}")
+                continue
+            self.archives[archive.name] = zf
+            for name in zf.namelist():
+                self.index.setdefault(name.replace("\\", "/").lower(), []).append((archive.name, name))
+
+    def read(self, path):
+        hits = self.index.get(path.lower(), [])
+        loose = self.data_dir / path
+        if loose.is_file():
+            return loose.read_bytes(), (f"loose file, also in {[a for a, _ in hits]}" if hits else None)
+        if not hits:
+            return None, "not found"
+        archive, name = hits[-1]
+        note = f"from {archive}, overrides {[a for a, _ in hits[:-1]]}" if len(hits) > 1 else None
+        return self.archives[archive].read(name), note
+
+
+def version_key(version):
+    """Semantic version order: 1.10.0 > 1.9.0, and a release > its pre-release (1.0.0 > 1.0.0-beta.2)."""
+    core, _, pre = version.partition("-")
+    numbers = tuple(int(n) for n in re.findall(r"\d+", core.split("+")[0]))
+    return numbers, pre == "", pre
+
+
+def family_rank(family):
+    """Known families in FAMILIES order, then others by name."""
+    order = [f for f, _, _ in FAMILIES]
+    return (order.index(family), "") if family in order else (len(order), family)
+
+
+def dataset_identity(mods, game_version, args):
+    labels = {f: label for f, label, _ in FAMILIES}
+    main_mod = {f: mod_id for f, _, mod_id in FAMILIES}
+    versions = {m["id"]: m["version"] for m in mods}
+
+    if args.family:
+        family = UNSAFE.sub("-", args.family.lower()).strip("-")
+    else:
+        family = next((f for f, _, mod_id in FAMILIES if mod_id in versions), "vanilla")
+    if family == "vanilla":
+        version = args.version or game_version  # the "vanilla" mod entry has it reshaped (1.5.1-7)
+    else:
+        version = args.version or versions.get(main_mod.get(family))
+    if not version:
+        raise SystemExit(f"No version known for family '{family}': pass --version")
+
+    family_label = labels.get(family, family.capitalize())
+    return {
+        "id": UNSAFE.sub("-", f"{family}-{version}".lower()).strip("-"),
+        "family": family,
+        "familyLabel": family_label,
+        "version": version,
+        "label": args.label or f"{family_label} {version}",
+    }
+
+
+def register_dataset(site, dataset, generated):
+    """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index."""
+    index_path = site / "datasets.json"
+    index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
+
+    labels = {f["id"]: f["label"] for f in index.get("families", [])}
+    labels.setdefault(dataset["family"], dataset["familyLabel"])
+
+    datasets = [d for d in index.get("datasets", []) if d["id"] != dataset["id"]]
+    datasets.append({
+        "id": dataset["id"],
+        "family": dataset["family"],
+        "version": dataset["version"],
+        "label": dataset["label"],
+        "generated": generated,
+        "formatVersion": FORMAT_VERSION,
+    })
+    datasets.sort(key=lambda d: version_key(d["version"]), reverse=True)
+    datasets.sort(key=lambda d: family_rank(d["family"]))  # stable: newest first within each family
+
+    families = sorted({d["family"] for d in datasets}, key=family_rank)
+    index = {
+        "defaultFamily": families[0],
+        "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in families],
+        "datasets": datasets,
+    }
+    index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return index
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--log", type=Path, default=Path.home() / "Documents" / "Battle Brothers" / "log.html")
+    parser.add_argument("--data", type=Path, required=True, help="the game's data folder")
+    parser.add_argument("--site", type=Path, required=True, help="the website's data folder, holding datasets.json")
+    parser.add_argument("--family", help="dataset family, e.g. hardened (default: detected from the mod list)")
+    parser.add_argument("--version", help="dataset version (default: the family's main mod version; the game version for vanilla)")
+    parser.add_argument("--label", help="display name (default: '<Family> <version>')")
+    args = parser.parse_args()
+
+    records = read_records(args.log)
+    meta = next(r for r in records if r["type"] == "meta")
+    if meta.get("formatVersion") != FORMAT_VERSION:
+        raise SystemExit(f"Export format {meta.get('formatVersion')} is not supported: this script reads format {FORMAT_VERSION}. "
+                         "Use matching releases of the Perk Export mod and this script.")
+    mods = sorted(meta["mods"], key=lambda m: m["name"].lower())
+    game_version = meta.get("gameVersion")
+    dataset = dataset_identity(mods, game_version, args)
+
+    end = records[-1]
+    perks = sorted((r for r in records if r["type"] == "perk"), key=lambda r: r["name"])
+    groups = sorted((r for r in records if r["type"] == "perkGroup"), key=lambda r: r["name"])
+    tooltips = {r.pop("key"): r for r in records if r["type"] == "tooltip"}
+    perk_names = {p["id"]: p["name"] for p in perks}
+
+    for record in [*perks, *groups, *tooltips.values()]:
+        del record["type"]
+    for tooltip in tooltips.values():
+        entries = tooltip.get("entries", [])
+        title = next((e.get("text") for e in entries if e.get("type") == "title"), None)
+        tooltip["name"] = perk_names.get(tooltip.get("perkId"), title)
+        tooltip["description"] = "\n\n".join(
+            e["text"] for e in entries if e.get("type") == "description" and e.get("text"))
+
+    # Build into <id>.tmp first: an existing dataset is only replaced once the new one is complete
+    args.site.mkdir(parents=True, exist_ok=True)
+    staging = args.site / (dataset["id"] + ".tmp")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir()
+
+    game = GameFiles(args.data)
+    for image in sorted(end["images"]):
+        content, note = game.read("gfx/" + image)
+        if note:
+            print(f"{image}: {note}")
+        if content is not None:
+            target = staging / "gfx" / image
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+
+    generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    output = {
+        "formatVersion": FORMAT_VERSION,
+        "generated": generated,
+        "gameVersion": game_version,
+        "dataset": {k: dataset[k] for k in ("id", "family", "version", "label")},
+        "mods": mods,
+        "perks": perks,
+        "perkGroups": groups,
+        "tooltips": tooltips,
+    }
+    (staging / "perks.json").write_text(json.dumps(output, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    target_dir = args.site / dataset["id"]
+    if target_dir.exists():
+        shutil.rmtree(target_dir)
+    staging.rename(target_dir)
+    index = register_dataset(args.site, dataset, generated)
+
+    errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}
+    print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
+    print(f"{len(perks)} perks, {len(groups)} perk groups, {len(tooltips)} tooltips, {len(end['images'])} images")
+    print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families")
+    if end.get("truncated"):
+        print("WARNING: tooltip limit reached, some links were not followed")
+    for key, error in errors.items():
+        print(f"tooltip error {key}: {error}")
+
+
+if __name__ == "__main__":
+    main()
