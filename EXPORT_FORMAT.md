@@ -33,7 +33,7 @@ Numbers from the export of Hardened 1.27.0:
 # How the Data is Produced
 
 1. The mod `mod_perk_export` runs inside a started campaign (keybind `Ctrl+Shift+P` on the world map)
-2. It reads every perk definition (`::Const.Perks.LookupMap`)
+2. It reads every perk definition (`::Const.Perks.LookupMap`) and, with Dynamic Perks, every perk group and perk group category
 3. It finds every nested tooltip link in the descriptions and queries that tooltip the same way the game does on hover. It repeats this for links in those tooltips, until no new links appear
 4. It writes everything as JSON records into the game's `log.html`
 5. `tools/build_data.py` reassembles the records, writes `perks.json`, stores every referenced image from the game's data archives in the shared image pool, and registers the result as a **dataset** in the website's `datasets.json`
@@ -102,7 +102,7 @@ Current version: **1**.
 
 | Version | Changes |
 |---|---|
-| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json`. Amended before the first publication: perk group `description` and `entries`, tooltip `perkGroupId`, shared image pool with the `images` table |
+| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json`. Amended before the first publication: perk group `description` and `entries`, tooltip `perkGroupId`, shared image pool with the `images` table, `perkGroupCategories` |
 
 Until the first dataset is published, format 1 may still be amended in place (no published data to stay compatible with). From the first publication on, every change bumps the version.
 
@@ -170,6 +170,7 @@ Top level:
 	},
 	"perks": [ ... ],
 	"perkGroups": [ ... ],
+	"perkGroupCategories": [ ... ],
 	"tooltips": { ... }
 }
 ```
@@ -184,6 +185,7 @@ Top level:
 | `images` | object | In-game image path -> file in the image pool, sorted by path. See [Images](#images) |
 | `perks` | array | All perks, sorted by name, then ID |
 | `perkGroups` | array | All perk groups, sorted by name, then ID. Empty without Dynamic Perks |
+| `perkGroupCategories` | array | All perk group categories, sorted by `order`, then ID. See [Perk Group Category](#perk-group-category). Empty without Dynamic Perks |
 | `tooltips` | object | Tooltip key -> tooltip, sorted by key. Empty without Nested Tooltips |
 
 The file is written with a fixed key order inside every object and LF line endings, so a rebuild with unchanged data changes only `generated`.
@@ -269,6 +271,33 @@ The file is written with a fixed key order inside every object and LF line endin
 - A perk can belong to several groups
 - Perk groups are a natural filter or grouping for the website (e.g. "show all Sword perks")
 - The `tree` tier is the perk's row in the perk tree. It has nothing to do with the user's tier list
+
+## Perk Group Category
+
+Dynamic Perks sorts perk groups into categories (in code: perk group collections, `::DynamicPerks.PerkGroupCategories`). When the game builds a brother's perk tree, it picks groups category by category. Its perk group overview screen shows the groups under their categories.
+
+```json
+{
+	"id": "pgc.rf_weapon",
+	"name": "Weapon",
+	"order": 3,
+	"min": 3,
+	"groups": ["pg.rf_axe", "pg.rf_bow", "pg.rf_cleaver", ...]
+}
+```
+
+| Field | Type | Content |
+|---|---|---|
+| `id` | string | Unique category ID |
+| `name` | string | Display name |
+| `order` | integer | Order of assignment: categories are filled in this order when the game builds a perk tree. Several categories can share a value |
+| `min` | integer | Default minimum number of this category's groups in a brother's perk tree. A background can set its own minimum, which the export does not contain |
+| `groups` | string[] | IDs of the perk groups in this category, in the mod's order. Only groups present in `perkGroups` |
+
+- Sorted by `order`, then `id`: the game's own order is unstable for equal `order` values
+- A group is usually in one category. Named groups in no category are the special groups (e.g. Reforged's `pg.special.*`, granted by traits or events); the game's overview lists them under "Special"
+- Mods change categories after Reforged creates them: Hardened moves Tactician out of `pgc.rf_shared_1` and Leadership (`pg.special.rf_leadership`) in
+- Reforged's categories: General (`pgc.rf_always`), Exclusive (`pgc.rf_exclusive_1`), Shared (`pgc.rf_shared_1`), Weapon (`pgc.rf_weapon`), Armor (`pgc.rf_armor`), Fighting Style (`pgc.rf_fighting_style`)
 
 ## Tooltip
 
@@ -377,7 +406,7 @@ For reference, when imitating the game:
 # Optional Parts
 
 The export needs only **Modern Hooks** and **MSU**. It adapts to the other installed mods:
-- Without **Dynamic Perks** (e.g. Vanilla, Legends): `perkGroups` is empty, and every perk's `perkGroups` is `[]`
+- Without **Dynamic Perks** (e.g. Vanilla, Legends): `perkGroups` and `perkGroupCategories` are empty, and every perk's `perkGroups` is `[]`
 - Without **Nested Tooltips**: `tooltips` is empty, and texts contain no `[tooltip]` tags
 - `mods` lists what was installed
 
