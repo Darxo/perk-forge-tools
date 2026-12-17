@@ -1,7 +1,7 @@
-// Start page: what Perk Forge is, its tools, and the datasets it holds
-import { startPage } from "./core/page.js";
+// Start page: what Perk Forge is, its tools, the datasets it holds, and where feedback goes
+import { startPage, SOURCE_URL, SITE_REPO_URL } from "./core/page.js";
 import { TOOLS, toolUrl, datasetUrl } from "./core/tools.js";
-import { el } from "./core/dom.js";
+import { el, link } from "./core/dom.js";
 
 startPage({
 	render({ ds, index, main }) {
@@ -15,6 +15,7 @@ startPage({
 			tools,
 			el("h2", "section-title", "Datasets"),
 			datasetList(index, ds),
+			feedback(),
 		);
 	},
 });
@@ -34,13 +35,36 @@ function datasetList(index, ds) {
 	for (const family of index.families) {
 		const list = el("ul");
 		for (const entry of index.datasets.filter(d => d.family === family.id)) {
-			const link = el("a", entry.id === ds.entry.id ? "current" : null, entry.label);
-			link.href = datasetUrl("browser.html", entry.id);
-			list.append(el("li", null, [link, ` · ${entry.generated.slice(0, 10)}`]));
+			const entryLink = el("a", entry.id === ds.entry.id ? "current" : null, entry.label);
+			entryLink.href = datasetUrl("browser.html", entry.id);
+			list.append(el("li", null, [entryLink, ` · ${entry.generated.slice(0, 10)}`]));
 		}
 		const section = el("section", "dataset-family");
 		section.append(el("h3", null, family.label), list);
 		box.append(section);
 	}
 	return box;
+}
+
+// Where feedback goes: the website's code lives in the tools repository, the datasets in the site repository
+function feedback() {
+	const section = el("section", "feedback");
+	section.append(
+		el("h2", "section-title", "Feedback"),
+		el("ul", "feedback-list", [
+			el("li", null, [
+				el("strong", null, "The website"),
+				": bugs, ideas and questions about the tools go to the ",
+				link(`${SOURCE_URL}/issues`, "perk-forge-tools issues"),
+				".",
+			]),
+			el("li", null, [
+				el("strong", null, "Datasets"),
+				": requests for a new or updated dataset, support for another mod and questions about the data go to the ",
+				link(`${SITE_REPO_URL}/issues`, "perk-forge issues"),
+				". Datasets of mods are published only with their authors' permission.",
+			]),
+		]),
+	);
+	return section;
 }

@@ -9,9 +9,10 @@ import { el, link } from "./dom.js";
 // The dataset this browser used last: a visit without ?ds= continues with it (first visit: datasets.json's default)
 const LAST_DATASET_KEY = "perkforge.dataset";
 
-// Source repository, and the license of the deployed site (it covers the site's data/ folder too), linked in the footer
-const SOURCE_URL = "https://github.com/Darxo/perk-forge-tools";
-const LICENSE_URL = "https://github.com/Darxo/perk-forge/blob/main/LICENSE.md";
+// Repositories: the source (website code, mod, scripts) and the deployed site (datasets, its license, which covers data/ too)
+export const SOURCE_URL = "https://github.com/Darxo/perk-forge-tools";
+export const SITE_REPO_URL = "https://github.com/Darxo/perk-forge";
+const LICENSE_URL = `${SITE_REPO_URL}/blob/main/LICENSE.md`;
 
 // tool: ID from TOOLS (null for the start page). render({ ds, index, main }) builds the page content
 export async function startPage({ tool = null, title = null, render }) {
