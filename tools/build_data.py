@@ -27,6 +27,23 @@ FAMILIES = [
 ]
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
+# Fixed key order in the output, so a re-export only changes lines whose values changed (clean git diffs).
+# Squirrel tables have no stable key order. Listed keys come first, in this order; all others follow alphabetically,
+# which also sorts the tooltips by key
+KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods",
+             "id", "type", "name", "family", "version", "label", "icon", "image", "text", "description",
+             "perkGroups", "perkId", "perkGroupId", "contentType", "error", "tree", "entries", "children", "script"]
+KEY_RANK = {key: i for i, key in enumerate(KEY_ORDER)}
+
+
+def canonical(value):
+    """The same data with every object's keys in KEY_ORDER. List order is kept: it is meaningful."""
+    if isinstance(value, dict):
+        return {k: canonical(value[k]) for k in sorted(value, key=lambda k: (KEY_RANK.get(k, len(KEY_RANK)), k))}
+    if isinstance(value, list):
+        return [canonical(v) for v in value]
+    return value
+
 
 def read_records(log_path):
     runs = {}
@@ -145,7 +162,7 @@ def register_dataset(site, dataset, generated):
         "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in families],
         "datasets": datasets,
     }
-    index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return index
 
 
@@ -169,8 +186,8 @@ def main():
     dataset = dataset_identity(mods, game_version, args)
 
     end = records[-1]
-    perks = sorted((r for r in records if r["type"] == "perk"), key=lambda r: r["name"])
-    groups = sorted((r for r in records if r["type"] == "perkGroup"), key=lambda r: r["name"])
+    perks = sorted((r for r in records if r["type"] == "perk"), key=lambda r: (r["name"], r["id"]))
+    groups = sorted((r for r in records if r["type"] == "perkGroup"), key=lambda r: (r["name"], r["id"]))
     tooltips = {r.pop("key"): r for r in records if r["type"] == "tooltip"}
     perk_names = {p["id"]: p["name"] for p in perks}
     group_names = {g["id"]: g["name"] for g in groups}
@@ -212,7 +229,8 @@ def main():
         "perkGroups": groups,
         "tooltips": tooltips,
     }
-    (staging / "perks.json").write_text(json.dumps(output, indent=1, ensure_ascii=False), encoding="utf-8")
+    (staging / "perks.json").write_text(json.dumps(canonical(output), indent=1, ensure_ascii=False) + "\n",
+                                        encoding="utf-8", newline="\n")
 
     target_dir = args.site / dataset["id"]
     if target_dir.exists():
