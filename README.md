@@ -1,0 +1,155 @@
+# Perk Forge Tools
+
+Tools behind **Battle Brothers Perk Forge**, a website about the perks of [Battle Brothers](https://store.steampowered.com/app/365360/Battle_Brothers/). It shows perks exactly as they are in a given mod setup (e.g. Vanilla, Legends or Reforged), with their full in-game descriptions and nested tooltips.
+
+You can find the site here: https://darxo.github.io/perk-forge/
+
+This repository contains the three parts that produce it:
+
+| Part | Folder | Purpose |
+|---|---|---|
+| **Perk Export** | `mod_perk_export/` | Battle Brothers mod: exports every perk, perk group and linked tooltip from the running game |
+| **Data builder** | `tools/build_data.py` | Python script: turns an export into a website dataset |
+| **Website** | `frontend/` | The Perk Forge website itself |
+| **Deploy script** | `tools/deploy_frontend.py` | Python script: copies the website into a separate site folder for hosting |
+
+## Why an in-game export?
+
+Mods like Reforged and Hardened change perks and rewrite their descriptions at runtime. The final texts only exist inside the running game, after every mod has applied its changes, so they cannot be read from the mod sources. Perk Export runs inside the game and writes out exactly what the game would show, including every nested tooltip the perk texts link to.
+
+## Website
+
+Tools:
+
+- **Perk Browser**: every perk as a card with its in-game description. Nested tooltips open on hover, like in the game. Search by name and text; filter by perk group, effect type (active, passive, one-time effect) and requirement. A Trees view shows all perk groups with their perks per tier and grouped by category. Each perk has a link that opens it directly
+- **Tier List Maker**: drag perks from a pool into tier rows. Rows can be renamed, recolored, added and reordered. Notes for the whole list, per tier and per perk; notes can mention perks, which then show their tooltip on hover. Lists are saved in the browser
+	- Share link: the whole list, compressed into the link (no server involved). A list of all Reforged perks with a few notes takes about 550 characters; Discord allows 2,000 per message
+	- JSON file: export and import, readable, with full perk IDs
+	- PNG image: the list as a picture, for posting
+
+Planned: Version Diff (2 or 3 datasets side by side, also across mods), Build Planner.
+
+Every tool has a dataset switcher: one dataset is one mod setup at one version, e.g. Hardened 1.27.1 or Reforged 0.9.3.
+
+### Privacy
+
+The site collects nothing: no telemetry, no analytics, no cookies, no accounts and no requests to third parties. It loads only its own files.
+
+- Your tier lists and settings stay in your browser's local storage, on your device
+- Share links keep the list after the `#`, a part of the link that browsers never send to the server
+- The host keeps standard server logs like any web host. For the official site that is GitHub Pages (see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement))
+
+What the site does make public:
+
+- Every dataset shows the game setup of whoever exported it, with all installed mods and their versions, the owned DLCs, and the build time. Make sure to remove mods you don't want others to know you are using before publishing datasets. Owned DLCs are always listed.
+
+## Running Perk Forge locally
+
+From a game export to the website on your own computer, in three steps. You need:
+
+- Battle Brothers
+- This repository: clone it, or download "Source code" of a [release](https://github.com/Darxo/perk-forge-tools/releases). The mod, the data builder and the website of one release always match
+- Python 3.10 or newer, no packages
+
+### 1. Export from the game
+
+The mod **Perk Export** writes every perk, perk group and linked tooltip of the running game into its log.
+
+Requirements: [Modern Hooks](https://www.nexusmods.com/battlebrothers/mods/685). [MSU](https://github.com/MSUTeam/MSU) is optional but recommended: it adds the hotkey and the in-game popup. Works with any mod setup. Perk groups and nested tooltips are included when Dynamic Perks and Nested Tooltips are installed (as with Reforged and Hardened).
+
+1. Install the mod:
+- Either copy the contents of `mod_perk_export/` (the folders `scripts/` and `mod_perk_export/`, not the outer folder) into the game's `data` folder.
+- Or zip those two folders and put the zip there instead (a zip is easier to remove again)
+2. Start or load a campaign
+3. On the world map press **Ctrl+Shift+P**
+
+Without MSU there is no hotkey: the export runs by itself once per game session, at the first campaign start or load. This is how game versions before 1.5.0.13 are exported, which current MSU does not support.
+
+The export is written into `Documents/Battle Brothers/log.html`. When it is complete, a popup in the game shows the counts (perks, perk groups, tooltips) and any problems: tooltips the game failed to produce, or the tooltip limit reached. A failed export is reported there as well. Without MSU, these messages go only into `log.html`.
+
+The export lists every installed mod. For a dataset that represents one mod setup, export from a clean mod profile: the main mod, its requirements and Perk Export only.
+
+### 2. Build a dataset
+
+The script `tools/build_data.py` turns the export into a website dataset:
+
+```
+python tools/build_data.py --data "<game folder>/data" --site frontend/data
+```
+
+It reads the last export from `log.html`, copies every image the data references out of the game's archives, writes the dataset (e.g. `frontend/data/hardened-1.27.1/`) and registers it in `frontend/data/datasets.json`. `frontend/data/` is ignored by git.
+
+Build every dataset of a website into the same data folder. All datasets share the index `datasets.json` and the image pool `gfx/`, and each build updates both. A dataset folder copied over from another data folder does not appear on the website: the index does not list it, and its images may be missing from the pool.
+
+| Argument | Content |
+|---|---|
+| `--data` | The game's `data` folder. Required |
+| `--site` | The website's data folder. Required |
+| `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
+| `--family` | Dataset family. Default: detected from the mod list (Hardened, Reforged, Legends, else Vanilla) |
+| `--version` | Dataset version. Default: the family's main mod version; the game version for Vanilla |
+| `--label` | Display name. Default: `<Family> <version>` |
+
+The builder refuses exports of another format version: use the mod and the builder of the same release.
+
+### 3. Serve the website
+
+Plain HTML, CSS and JavaScript (ES modules), no build step, no dependencies. The site must be served over HTTP; opening the files directly does not work.
+
+```
+cd frontend
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/`.
+
+## Publishing
+
+### Asking for permission
+
+A dataset contains the full perk texts and icons of every mod in its setup. They are the work of those mods' authors, and not every author wants their work shown on another website. Before you publish a dataset that contains someone else's mod, ask its authors for permission, and accept a no.
+
+This covers every mod in the setup, not only the main one: a Hardened dataset also contains the texts of Reforged and its other requirements. Perk Export lists every installed mod in the export, so `mods` in the dataset shows exactly whose work it contains.
+
+The official Perk Forge site only publishes datasets whose mod authors agreed.
+
+### Datasets are permanent
+
+Tier list share links address perks by their position in a dataset. So a dataset that is online is never deleted, and only rebuilt if its perk IDs and names stay the same. A changed perk list is a new dataset.
+
+### Hosting
+
+The site works from any static host, also under a sub-path (all paths are relative). The public site is hosted on GitHub Pages from a separate repository, which holds a copy of `frontend/` and all datasets in `data/`.
+
+```
+python tools/deploy_frontend.py --site "<site folder>" [--dry-run] [--force]
+```
+
+- Copies every file of `frontend/` into the site folder and deletes site files the frontend no longer has
+- Never touches the site's `data/` folder and repository files (`.git`, `.gitattributes`, `.gitignore`, `.nojekyll`, `README.md`, `LICENSE`, `LICENSE.md`, `CNAME`); adds `.nojekyll` for GitHub Pages
+- Refuses a site folder without `data/datasets.json`
+- Checks references in HTML, CSS and JS first: absolute paths and a wrong letter case in file names (which work on Windows but fail on the host) stop the deploy, unless `--force`
+- `--dry-run` shows the changes without making them
+
+## Data format
+
+[EXPORT_FORMAT.md](EXPORT_FORMAT.md) describes the export, the datasets and every field of the data.
+
+## Releases
+
+Tags `v<version>` follow the mod's version; mod and data builder share it. Each release contains:
+
+- `mod_perk_export_<version>.zip`: the mod, ready for the game's `data` folder
+- Source code (added by GitHub): the data builder, the deploy script and the website source, without data. Use the builder of the same release as the mod
+
+## License
+
+The code in this repository (the mod, the Python scripts and the website) is licensed under the [Zero-Money License](LICENSE.md): CC BY-NC-SA 4.0 with additional terms. You may copy, change and share it with credit and under the same license, but not earn money with it: no sales, no ads, no paid access and no donations, also for changed versions and copies of the website.
+
+Perk texts, icons and other game content in the data these tools produce are not covered; see Credits.
+
+## Credits
+
+Battle Brothers © Overhype Studios. Perk texts and icons in the generated data belong to Overhype Studios and to the authors of the respective mods. This is a fan project, not affiliated with Overhype Studios.
+
+All code in this repository (the mod, the Python scripts and the website) was written by Claude, an AI model by Anthropic, through Claude Code. I planned the project, made the design decisions, and tested the results in the game and in the browser.
