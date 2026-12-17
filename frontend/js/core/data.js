@@ -5,10 +5,6 @@ const DATA_ROOT = "data/";
 export const SUPPORTED_FORMATS = [1];
 
 export async function loadIndex() {
-	if (location.protocol === "file:") {
-		throw new Error("Perk Forge must be opened through a web server, not as a file.\n"
-			+ "Locally: python -m http.server 8000, then http://localhost:8000/");
-	}
 	return fetchJson(DATA_ROOT + "datasets.json");
 }
 
