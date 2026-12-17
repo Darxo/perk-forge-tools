@@ -4,6 +4,7 @@ import { startPage } from "./core/page.js";
 import { perkCard, perkTile } from "./core/perkview.js";
 import { showPerk } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
+import { searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
 
 startPage({
@@ -65,28 +66,18 @@ function writeState(state) {
 
 // Search bar, view switch, filters (each only if the dataset has the data for it), reset
 function toolbar(ds, index, state, update) {
-	const search = el("input", "control search-input");
-	search.type = "search";
-	search.placeholder = "Search names and descriptions";
-	search.setAttribute("aria-label", "Search");
-	search.value = state.query;
-	search.addEventListener("input", () => {
-		state.query = search.value;
+	const search = searchInput("Search names and descriptions", state.query, value => {
+		state.query = value;
 		update();
 	});
-
 	const bar = el("div", "browser-toolbar", search);
-	if (ds.hasPerkGroups) bar.append(viewSwitch(state, update));
-	if (index.groupOptions.length) {
-		bar.append(filterSelect("Perk group", "All perk groups", index.groupOptions, state, "group", update));
+	if (ds.hasPerkGroups) {
+		bar.append(switchButtons([["list", "List"], ["trees", "Trees"]], state.view, value => {
+			state.view = value;
+			update();
+		}));
 	}
-	if (index.sections.length) {
-		const options = index.sections.map(s => ({ value: s, label: s }));
-		bar.append(filterSelect("Effect type", "All effect types", options, state, "section", update));
-	}
-	if (index.requirementOptions.length) {
-		bar.append(filterSelect("Requirement", "All requirements", index.requirementOptions, state, "requirement", update));
-	}
+	bar.append(...filterSelects(index, state, update));
 
 	const reset = el("button", "control", "Reset");
 	reset.type = "button";
@@ -98,36 +89,6 @@ function toolbar(ds, index, state, update) {
 	});
 	bar.append(reset);
 	return bar;
-}
-
-function viewSwitch(state, update) {
-	const box = el("div", "view-switch");
-	for (const [value, label] of [["list", "List"], ["trees", "Trees"]]) {
-		const button = el("button", "control", label);
-		button.type = "button";
-		button.dataset.view = value;
-		button.setAttribute("aria-pressed", String(state.view === value));
-		button.addEventListener("click", () => {
-			state.view = value;
-			for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.view === value));
-			update();
-		});
-		box.append(button);
-	}
-	return box;
-}
-
-function filterSelect(label, allLabel, options, state, key, update) {
-	const select = el("select", "control");
-	select.setAttribute("aria-label", label);
-	select.append(new Option(allLabel, ""));
-	for (const option of options) select.append(new Option(option.label, option.value));
-	select.value = state[key];
-	select.addEventListener("change", () => {
-		state[key] = select.value;
-		update();
-	});
-	return select;
 }
 
 // List view: tree perks as cards, perks outside the perk trees in a collapsible section
@@ -167,17 +128,6 @@ function updateList(view, match) {
 function treesView(ds, index) {
 	const named = ds.perkGroups.filter(g => g.name);	// unnamed groups are no perk trees (e.g. enemy weapon groups)
 	const tiers = Math.max(1, ...named.map(g => g.tree.length));
-	const label = group => index.groupLabels.get(group.id) ?? group.name;
-
-	const sections = [];
-	const placed = new Set();
-	for (const category of ds.perkGroupCategories) {
-		const groups = category.groups.map(id => ds.groupById.get(id)).filter(g => g?.name);
-		for (const group of groups) placed.add(group.id);
-		if (groups.length) sections.push([category.name, groups]);
-	}
-	const rest = named.filter(g => !placed.has(g.id)).sort((a, b) => label(a).localeCompare(label(b)));
-	if (rest.length) sections.push([sections.length ? "Special" : "Perk groups", rest]);
 
 	const table = el("div", "tree-table parchment");
 	table.style.setProperty("--tiers", tiers);
@@ -186,9 +136,9 @@ function treesView(ds, index) {
 	table.append(tierHead);
 
 	const blocks = [];
-	for (const [name, groups] of sections) {
+	for (const [name, groups] of index.groupSections()) {
 		const heading = el("h2", "tree-category", name);
-		const rows = groups.map(group => groupRow(ds, group, label(group), tiers));
+		const rows = groups.map(group => groupRow(ds, group, index.groupLabels.get(group.id) ?? group.name, tiers));
 		table.append(heading, ...rows.map(r => r.row));
 		blocks.push({ heading, rows });
 	}

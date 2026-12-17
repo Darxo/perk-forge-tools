@@ -29,12 +29,14 @@ function perkBody(ds, perk) {
 	return content;
 }
 
-// Icon-only tile: hover shows the perk tooltip (tier list, perk trees)
+// Icon-only tile: hover shows the perk tooltip, a click opens the detail panel (tier list, perk trees).
+// A div acting as a button: Firefox cannot drag <button> elements, and the tier list drags tiles
 export function perkTile(ds, perk) {
-	const tile = el("button", "perk-tile");
-	tile.type = "button";
-	tile.dataset.perk = perk.id;
+	const tile = el("div", "perk-tile");
+	tile.tabIndex = 0;
+	tile.setAttribute("role", "button");
 	tile.setAttribute("aria-label", perk.name);
+	tile.dataset.perk = perk.id;
 	tile.append(image(ds, perk.icon, "", "perk-icon"));
 	return tile;
 }

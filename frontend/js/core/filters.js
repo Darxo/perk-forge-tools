@@ -1,4 +1,4 @@
-// Searching and filtering perks. Shared by the Perk Browser and, later, the Tier List pool.
+// Searching and filtering perks. Shared by the Perk Browser and the Tier List pool.
 // Sections and requirements come from the description structure of Reforged and Hardened, found by label text, not by colour.
 import { plainText } from "./bbcode.js";
 
@@ -54,6 +54,24 @@ export class PerkIndex {
 			if (!requirementMatches(facts.requirement, requirement)) return false;
 			return words.every(word => facts.search.includes(word));
 		};
+	}
+
+	// Named perk groups as the game's perk group overview shows them: under their categories in the game's order,
+	// then the named groups in no category under "Special" ("Perk groups" if the dataset has no categories).
+	// Returns [[heading, groups], ...]
+	groupSections() {
+		const { ds } = this;
+		const label = group => this.groupLabels.get(group.id) ?? group.name;
+		const sections = [];
+		const placed = new Set();
+		for (const category of ds.perkGroupCategories) {
+			const groups = category.groups.map(id => ds.groupById.get(id)).filter(g => g?.name);
+			for (const group of groups) placed.add(group.id);
+			if (groups.length) sections.push([category.name, groups]);
+		}
+		const rest = ds.perkGroups.filter(g => g.name && !placed.has(g.id)).sort((a, b) => label(a).localeCompare(label(b)));
+		if (rest.length) sections.push([sections.length ? "Special" : "Perk groups", rest]);
+		return sections;
 	}
 }
 

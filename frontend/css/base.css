@@ -74,4 +74,20 @@ main {
 	font-size: .95rem;
 }
 button.control { cursor: pointer; }
+button.control:disabled { opacity: .45; cursor: default; }
 .control:hover, .control:focus-visible { border-color: var(--gold); outline: none; }
+select.control { max-width: 18rem; }
+.search-input { flex: 1 1 16rem; max-width: 26rem; }
+
+/* Switch: a row of buttons of which one is pressed (e.g. List | Trees) */
+.switch { display: flex; }
+.switch .control { border-radius: 0; }
+.switch .control:first-child { border-radius: 3px 0 0 3px; }
+.switch .control:last-child { border-radius: 0 3px 3px 0; }
+.switch .control + .control { margin-left: -1px; }
+.switch .control[aria-pressed="true"] {
+	position: relative;	/* its gold border on top of the neighbour's */
+	background: var(--wood);
+	color: var(--gold);
+	border-color: var(--gold);
+}

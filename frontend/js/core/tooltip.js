@@ -24,9 +24,15 @@ export function initTooltips(resolver) {
 	initialized = true;
 
 	document.addEventListener("pointermove", event => update(event.target));
-	document.documentElement.addEventListener("mouseleave", closeAll);
-	window.addEventListener("blur", closeAll);
-	window.addEventListener("scroll", closeAll, { capture: true, passive: true });
+	document.documentElement.addEventListener("mouseleave", closeTooltips);
+	window.addEventListener("blur", closeTooltips);
+	window.addEventListener("scroll", closeTooltips, { capture: true, passive: true });
+}
+
+// Closes every tooltip and cancels one about to open (e.g. when a drag starts: no pointer events arrive during it)
+export function closeTooltips() {
+	cancelPending();
+	closeAbove(-1);
 }
 
 function update(target) {
@@ -104,11 +110,6 @@ function closeAbove(level) {
 		clearTimeout(tooltip.lockTimer);
 		tooltip.el.remove();
 	}
-}
-
-function closeAll() {
-	cancelPending();
-	closeAbove(-1);
 }
 
 function cancelPending() {

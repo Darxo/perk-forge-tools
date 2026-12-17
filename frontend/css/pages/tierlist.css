@@ -1,0 +1,170 @@
+/* pages/tierlist.css: the Tier List Maker */
+
+/* Toolbar and heading */
+.tierlist-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-bottom: 1rem;
+}
+.list-menu { position: relative; }
+.list-menu > summary { list-style: none; cursor: pointer; }
+.list-menu > summary::-webkit-details-marker { display: none; }
+.list-popup {
+	position: absolute;
+	top: calc(100% + .3rem);
+	left: 0;
+	z-index: 600;
+	width: max-content;
+	max-width: min(40rem, 90vw);
+	max-height: 60vh;
+	overflow-y: auto;
+	padding: .6rem .8rem;
+}
+.list-popup-title { margin-bottom: .3rem; font-weight: bold; }
+.list-popup table { border-collapse: collapse; font-size: .9rem; }
+.list-popup td { padding: .15rem .9rem .15rem 0; white-space: nowrap; }
+.list-popup a { color: var(--link); }
+.list-popup a.current { font-weight: bold; }
+.list-meta { color: var(--ink-dim); }
+.list-empty { margin: 0; color: var(--ink-dim); }
+
+.tierlist-notices .notice { margin: 0 0 .75rem; }
+
+.tierlist-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: .25rem 1rem;
+	margin-bottom: 1rem;
+}
+.title-input, .author-input {
+	padding: .1rem 0;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid transparent;
+	font: inherit;
+}
+.title-input { flex: 1 1 24rem; color: var(--gold); font-size: 1.6rem; font-weight: bold; }
+.author-input { width: 14rem; color: var(--text); }
+.title-input:hover, .author-input:hover,
+.title-input:focus, .author-input:focus { border-bottom-color: var(--line); outline: none; }
+.title-input::placeholder, .author-input::placeholder { color: var(--text-dim); opacity: .6; }
+.by { color: var(--text-dim); }
+
+/* Board */
+.tier-board { display: flex; flex-direction: column; gap: 4px; }
+.tier-row {
+	display: flex;
+	align-items: stretch;
+	min-height: 60px;
+	background: #0003;
+	border: 1px solid var(--line);
+}
+.tier-head { display: flex; flex: none; align-items: center; width: 6rem; }
+.tier-label {
+	width: 100%;
+	padding: .25rem;
+	background: transparent;
+	color: inherit;
+	border: 0;
+	font: inherit;
+	font-size: 1.6rem;
+	font-weight: bold;
+	text-align: center;
+}
+.tier-label:focus { outline: 1px dashed currentColor; outline-offset: -4px; }
+.tier-perks {	/* no gap: the drop marker must not shift the tiles */
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-width: 0;
+	padding: 4px;
+}
+.tier-perks .perk-tile { margin: 2px; }
+
+.tier-menu { position: relative; flex: none; }
+.tier-menu > summary {
+	height: 100%;
+	padding: .4rem .6rem;
+	color: var(--text-dim);
+	font-size: 1.2rem;
+	list-style: none;
+	cursor: pointer;
+}
+.tier-menu > summary::-webkit-details-marker { display: none; }
+.tier-menu > summary:hover, .tier-menu[open] > summary { color: var(--gold); }
+.tier-menu-popup {
+	position: absolute;
+	top: 0;
+	right: 100%;
+	z-index: 600;
+	display: flex;
+	flex-direction: column;
+	gap: .3rem;
+	width: max-content;
+	padding: .5rem;
+}
+.tier-color { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.add-tier { margin-top: .6rem; }
+
+/* Drag & drop */
+.perk-tile[draggable="true"] { cursor: grab; }
+.perk-tile.is-dragging { opacity: .3; }
+.drop-marker {	/* takes no room: its negative margins cancel its width */
+	flex: none;
+	align-self: stretch;
+	width: 4px;
+	margin: 2px -2px;
+	background: var(--gold);
+	border-radius: 2px;
+}
+.pool-dock.is-drop-target { box-shadow: inset 0 0 0 2px var(--gold), 0 -2px 8px #0008; }
+
+/* Docked pool */
+.pool-dock {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 400;	/* below the detail panel and tooltips */
+	display: flex;
+	flex-direction: column;
+	background: linear-gradient(var(--wood), var(--bg-light));
+	border-top: 2px solid var(--line);
+	box-shadow: 0 -2px 8px #0008;
+}
+body.panel-open .pool-dock { right: 24rem; }
+.pool-handle { flex: none; height: 6px; cursor: ns-resize; }
+.pool-handle:hover { background: var(--line); }
+.pool-dock.is-collapsed .pool-handle,
+.pool-dock.is-collapsed .pool-controls,
+.pool-dock.is-collapsed .pool-body { display: none; }
+
+.pool-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem 1rem;
+	padding: .3rem 1rem .5rem;
+}
+.pool-toggle {
+	padding: 0;
+	background: none;
+	color: var(--gold);
+	border: 0;
+	font: inherit;
+	font-weight: bold;
+	cursor: pointer;
+}
+.pool-controls { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pool-option { display: flex; align-items: center; gap: .3rem; color: var(--text-dim); font-size: .9rem; cursor: pointer; }
+
+.pool-body { flex: 1; overflow-y: auto; padding: 0 1rem .75rem; }
+.pool-heading { margin: .5rem 0 .3rem; color: var(--text-dim); font-size: 1rem; text-align: center; }
+.pool-section-perks { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }	/* the column gap separates the groups */
+.pool-group { display: flex; flex-wrap: wrap; gap: 2px; }
+.pool-body .perk-icon { width: 40px; height: 40px; }
+.pool-empty { margin: .75rem 0; color: var(--text-dim); text-align: center; }

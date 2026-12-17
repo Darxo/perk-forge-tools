@@ -2,7 +2,7 @@
 export const TOOLS = [
 	{ id: "browser", label: "Perk Browser", href: "browser.html", ready: true,
 		blurb: "Every perk with its full description, nested tooltips and perk groups" },
-	{ id: "tierlist", label: "Tier List", href: "tierlist.html", ready: false,
+	{ id: "tierlist", label: "Tier List", href: "tierlist.html", ready: true,
 		blurb: "Rank perks into tiers and share your list" },
 	{ id: "glossary", label: "Glossary", href: "glossary.html", ready: false,
 		blurb: "Every concept, skill and effect the perks refer to" },

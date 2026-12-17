@@ -8,18 +8,6 @@
 	gap: .5rem;
 	margin: .75rem 0 .5rem;
 }
-.search-input { flex: 1 1 16rem; max-width: 26rem; }
-.browser-toolbar select { max-width: 18rem; }
-
-.view-switch { display: flex; }
-.view-switch .control:first-child { border-radius: 3px 0 0 3px; }
-.view-switch .control:last-child { margin-left: -1px; border-radius: 0 3px 3px 0; }
-.view-switch .control[aria-pressed="true"] {
-	position: relative;	/* its gold border on top of the neighbour's */
-	background: var(--wood);
-	color: var(--gold);
-	border-color: var(--gold);
-}
 
 .result-count { margin: 0 0 1rem; color: var(--text-dim); font-size: .9rem; }
 
