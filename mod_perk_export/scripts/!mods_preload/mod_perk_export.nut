@@ -15,6 +15,7 @@
 
 	::include("mod_perk_export/json");
 	::include("mod_perk_export/exporter");
+	::include("mod_perk_export/legends_exporter");	// Legends' perk trees as perk groups; used only when Legends is installed
 
 	::PerkExport.Mod.Keybinds.addSQKeybind("exportPerks", "ctrl+shift+p", ::MSU.Key.State.World, function() {
 		try

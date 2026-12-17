@@ -34,6 +34,7 @@ local function normalizeImagePath( _path )
 	HasNestedTooltips = false,
 	TooltipErrors = 0,		// Tooltips the game failed to produce
 	GroupTooltipErrors = 0,	// Perk group tooltips the game failed to produce
+	LegendsPerkGroups = {},	// Legends only: perk ID -> IDs of the perk groups it is in
 
 	function run()
 	{
@@ -53,6 +54,12 @@ local function normalizeImagePath( _path )
 		this.TooltipErrors = 0;
 		this.GroupTooltipErrors = 0;
 
+		// Perk groups come from Dynamic Perks, or else from Legends' own perk trees (legends_exporter.nut).
+		// Legends' are collected first: the perk records need the IDs of their groups
+		local hasDynamicPerks = "DynamicPerks" in ::getroottable();
+		local legends = hasDynamicPerks ? null : ::PerkExport.LegendsExporter.collect();
+		this.LegendsPerkGroups = legends == null ? {} : legends.PerkGroups;
+
 		this.emit({
 			type = "meta",
 			formatVersion = ::PerkExport.FormatVersion,
@@ -69,7 +76,7 @@ local function normalizeImagePath( _path )
 
 		local groupCount = 0;
 		local categoryCount = 0;
-		if ("DynamicPerks" in ::getroottable())
+		if (hasDynamicPerks)
 		{
 			foreach (group in ::DynamicPerks.PerkGroups.getAll())
 			{
@@ -80,6 +87,19 @@ local function normalizeImagePath( _path )
 			foreach (category in ::DynamicPerks.PerkGroupCategories.getOrdered())
 			{
 				this.emit(this.exportPerkGroupCategory(category));
+				++categoryCount;
+			}
+		}
+		else if (legends != null)
+		{
+			foreach (record in legends.Groups)
+			{
+				this.emit(record);
+				++groupCount;
+			}
+			foreach (record in legends.Categories)
+			{
+				this.emit(record);
 				++categoryCount;
 			}
 		}
@@ -126,25 +146,33 @@ local function normalizeImagePath( _path )
 		::PerkExport.Mod.Debug.addPopupMessage(_text, ::MSU.Popup.State.Full);
 	}
 
+	// Records an image for build_data.py and returns its path as the export writes it (relative to gfx/)
+	function imagePath( _path )
+	{
+		this.useImage(_path);
+		return normalizeImagePath(_path);
+	}
+
 	function exportPerk( _perkDef )
 	{
 		local icon = "Icon" in _perkDef ? _perkDef.Icon : null;
-		if (icon != null) this.useImage(icon);
+		local perkGroups = [];
+		if ("PerkGroupIDs" in _perkDef) perkGroups = _perkDef.PerkGroupIDs;	// Dynamic Perks
+		else if (_perkDef.ID in this.LegendsPerkGroups) perkGroups = this.LegendsPerkGroups[_perkDef.ID];
 		return {
 			type = "perk",
 			id = _perkDef.ID,
 			script = "Script" in _perkDef ? _perkDef.Script : null,
 			name = _perkDef.Name,
-			icon = icon == null ? null : normalizeImagePath(icon),
+			icon = icon == null ? null : this.imagePath(icon),
 			description = this.processText(_perkDef.Tooltip),
-			perkGroups = "PerkGroupIDs" in _perkDef ? _perkDef.PerkGroupIDs : [],
+			perkGroups = perkGroups,
 		};
 	}
 
 	function exportPerkGroup( _group )
 	{
 		local icon = _group.getIcon();
-		if (icon != null && icon != "") this.useImage(icon);
 
 		// The group's own tooltip, as the game shows it on hover (title, description, perks per tree row)
 		local entries = [];
@@ -162,7 +190,7 @@ local function normalizeImagePath( _path )
 			type = "perkGroup",
 			id = _group.getID(),
 			name = _group.getName(),
-			icon = icon == null || icon == "" ? null : normalizeImagePath(icon),
+			icon = icon == null || icon == "" ? null : this.imagePath(icon),
 			description = this.processText(_group.getDescription()),
 			tree = _group.getTree(),
 			entries = entries,
