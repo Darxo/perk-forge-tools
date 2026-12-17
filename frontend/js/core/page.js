@@ -6,13 +6,17 @@ import { fillHeader } from "./header.js";
 import { initPanel } from "./panel.js";
 import { el } from "./dom.js";
 
+// The dataset this browser used last: a visit without ?ds= continues with it (first visit: datasets.json's default)
+const LAST_DATASET_KEY = "perkforge.dataset";
+
 // tool: ID from TOOLS (null for the start page). render({ ds, index, main }) builds the page content
 export async function startPage({ tool = null, title = null, render }) {
 	const main = document.getElementById("main");
 	try {
 		const index = await loadIndex();
 		const requested = new URLSearchParams(location.search).get("ds");
-		const ds = await loadDataset(index, pickDatasetId(index, requested));
+		const ds = await loadDataset(index, pickDatasetId(index, requested ?? readLastDataset()));
+		rememberDataset(ds.entry.id);
 
 		document.title = [title, ds.entry.label, "Perk Forge"].filter(Boolean).join(" – ");
 		fillHeader(document.getElementById("site-header"), index, ds, tool);
@@ -27,6 +31,23 @@ export async function startPage({ tool = null, title = null, render }) {
 	} catch (error) {
 		console.error(error);
 		main.replaceChildren(el("pre", "error", error.message ?? String(error)));
+	}
+}
+
+// Storage may be disabled (private modes, settings): then every visit starts with the default
+function readLastDataset() {
+	try {
+		return localStorage.getItem(LAST_DATASET_KEY);
+	} catch {
+		return null;
+	}
+}
+
+function rememberDataset(id) {
+	try {
+		localStorage.setItem(LAST_DATASET_KEY, id);
+	} catch {
+		// not remembered; nothing else depends on it
 	}
 }
 
