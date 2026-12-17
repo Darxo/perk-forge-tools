@@ -32,6 +32,8 @@ local function normalizeImagePath( _path )
 	Queued = {},		// Every key ever queued
 	ImagesUsed = {},	// Normalized image paths
 	HasNestedTooltips = false,
+	TooltipErrors = 0,		// Tooltips the game failed to produce
+	GroupTooltipErrors = 0,	// Perk group tooltips the game failed to produce
 
 	function run()
 	{
@@ -39,6 +41,7 @@ local function normalizeImagePath( _path )
 		if (this.HasNestedTooltips && ::MSU.getDummyPlayer() == null)
 		{
 			::logError("PerkExport: no dummy player. Start or load a campaign and export from the world map.");
+			this.notify("Export not started: no campaign loaded.<br>Start or load a campaign and press the key on the world map.");
 			return;
 		}
 
@@ -47,6 +50,8 @@ local function normalizeImagePath( _path )
 		this.Queue = [];
 		this.Queued = {};
 		this.ImagesUsed = {};
+		this.TooltipErrors = 0;
+		this.GroupTooltipErrors = 0;
 
 		this.emit({
 			type = "meta",
@@ -82,13 +87,16 @@ local function normalizeImagePath( _path )
 		local tooltipCount = 0;
 		while (this.Queue.len() != 0 && tooltipCount < ::PerkExport.MaxTooltips)
 		{
-			this.emit(this.exportTooltip(this.Queue.remove(0)));
+			local record = this.exportTooltip(this.Queue.remove(0));
+			if ("error" in record) ++this.TooltipErrors;
+			this.emit(record);
 			++tooltipCount;
 		}
 
 		local images = [];
 		foreach (path, _ in this.ImagesUsed) images.push(path);
 
+		local truncated = this.Queue.len() != 0;
 		this.emit({
 			type = "end",
 			records = this.Seq + 1,
@@ -96,10 +104,26 @@ local function normalizeImagePath( _path )
 			perkGroups = groupCount,
 			perkGroupCategories = categoryCount,
 			tooltips = tooltipCount,
-			truncated = this.Queue.len() != 0,
+			truncated = truncated,
 			images = images,
 		});
 		::logWarning(format("PerkExport %i done: %i perks, %i perk groups, %i perk group categories, %i tooltips", this.RunID, perkCount, groupCount, categoryCount, tooltipCount));
+
+		// In-game feedback: counts, the file, the next step, and anything that went wrong
+		local text = format("Export %i done: %i perks", this.RunID, perkCount);
+		if (groupCount != 0) text += format(", %i perk groups in %i categories", groupCount, categoryCount);
+		if (this.HasNestedTooltips) text += format(", %i tooltips", tooltipCount);
+		text += ".<br>Written to Documents/Battle Brothers/log.html. Next: run build_data.py.";
+		if (truncated) text += format("<br><br>Warning: tooltip limit (%i) reached, some links were not followed.", ::PerkExport.MaxTooltips);
+		if (this.TooltipErrors != 0) text += format("<br><br>Warning: the game failed to produce %i tooltips. build_data.py lists them.", this.TooltipErrors);
+		if (this.GroupTooltipErrors != 0) text += format("<br><br>Warning: the game failed to produce %i perk group tooltips. Details in log.html.", this.GroupTooltipErrors);
+		this.notify(text);
+	}
+
+	// A message in MSU's popup, so the result shows in the game without opening log.html. _text may contain <br>
+	function notify( _text )
+	{
+		::PerkExport.Mod.Debug.addPopupMessage(_text, ::MSU.Popup.State.Full);
 	}
 
 	function exportPerk( _perkDef )
@@ -131,6 +155,7 @@ local function normalizeImagePath( _path )
 		catch (_error)
 		{
 			::logWarning("PerkExport: tooltip of perk group " + _group.getID() + " failed: " + _error);
+			++this.GroupTooltipErrors;
 		}
 
 		return {

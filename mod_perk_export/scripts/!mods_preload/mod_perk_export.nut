@@ -24,6 +24,7 @@
 		catch (_error)
 		{
 			::logError("PerkExport failed: " + _error);
+			::PerkExport.Exporter.notify("Export failed: " + _error + "<br>The export in log.html is incomplete and cannot be used. Details in log.html.");
 		}
 		return true;
 	}, "Export perks to log.html");
