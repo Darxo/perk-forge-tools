@@ -4,7 +4,7 @@ import { initTooltips } from "./tooltip.js";
 import { tooltipResolver } from "./perkview.js";
 import { fillHeader } from "./header.js";
 import { initPanel } from "./panel.js";
-import { el } from "./dom.js";
+import { el, link } from "./dom.js";
 
 // The dataset this browser used last: a visit without ?ds= continues with it (first visit: datasets.json's default)
 const LAST_DATASET_KEY = "perkforge.dataset";
@@ -73,10 +73,4 @@ function fillFooter(footer, ds) {
 				+ "but no ads, no paid access and no donations, also for copies.",
 		]),
 	);
-}
-
-function link(href, text) {
-	const a = el("a", null, text);
-	a.href = href;
-	return a;
 }
