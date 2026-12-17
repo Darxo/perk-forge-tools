@@ -9,6 +9,10 @@ import { el } from "./dom.js";
 // The dataset this browser used last: a visit without ?ds= continues with it (first visit: datasets.json's default)
 const LAST_DATASET_KEY = "perkforge.dataset";
 
+// Source repository, and the license of the deployed site (it covers the site's data/ folder too), linked in the footer
+const SOURCE_URL = "https://github.com/Darxo/perk-forge-tools";
+const LICENSE_URL = "https://github.com/Darxo/perk-forge/blob/main/LICENSE.md";
+
 // tool: ID from TOOLS (null for the start page). render({ ds, index, main }) builds the page content
 export async function startPage({ tool = null, title = null, render }) {
 	const main = document.getElementById("main");
@@ -60,5 +64,19 @@ function fillFooter(footer, ds) {
 		el("p", null, source.join(", ")),
 		el("p", null, "Battle Brothers © Overhype Studios. Perk texts and icons belong to Overhype Studios "
 			+ "and to the authors of the mods in this dataset. Perk Forge is a fan project, not affiliated with Overhype Studios."),
+		el("p", null, [
+			"Perk Forge is free and stays free: its ",
+			link(SOURCE_URL, "source code"),
+			" is under the ",
+			link(LICENSE_URL, "Zero-Money License"),
+			" (CC BY-NC-SA 4.0 with additional terms). Copies and changes are welcome with credit, "
+				+ "but no ads, no paid access and no donations, also for copies.",
+		]),
 	);
+}
+
+function link(href, text) {
+	const a = el("a", null, text);
+	a.href = href;
+	return a;
 }
