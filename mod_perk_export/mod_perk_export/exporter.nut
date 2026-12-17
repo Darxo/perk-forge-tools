@@ -63,12 +63,19 @@ local function normalizeImagePath( _path )
 		}
 
 		local groupCount = 0;
+		local categoryCount = 0;
 		if ("DynamicPerks" in ::getroottable())
 		{
 			foreach (group in ::DynamicPerks.PerkGroups.getAll())
 			{
 				this.emit(this.exportPerkGroup(group));
 				++groupCount;
+			}
+
+			foreach (category in ::DynamicPerks.PerkGroupCategories.getOrdered())
+			{
+				this.emit(this.exportPerkGroupCategory(category));
+				++categoryCount;
 			}
 		}
 
@@ -87,11 +94,12 @@ local function normalizeImagePath( _path )
 			records = this.Seq + 1,
 			perks = perkCount,
 			perkGroups = groupCount,
+			perkGroupCategories = categoryCount,
 			tooltips = tooltipCount,
 			truncated = this.Queue.len() != 0,
 			images = images,
 		});
-		::logWarning(format("PerkExport %i done: %i perks, %i perk groups, %i tooltips", this.RunID, perkCount, groupCount, tooltipCount));
+		::logWarning(format("PerkExport %i done: %i perks, %i perk groups, %i perk group categories, %i tooltips", this.RunID, perkCount, groupCount, categoryCount, tooltipCount));
 	}
 
 	function exportPerk( _perkDef )
@@ -133,6 +141,19 @@ local function normalizeImagePath( _path )
 			description = this.processText(_group.getDescription()),
 			tree = _group.getTree(),
 			entries = entries,
+		};
+	}
+
+	// Dynamic Perks' perk group categories (perk group collections): the game fills a brother's perk tree category by category
+	function exportPerkGroupCategory( _category )
+	{
+		return {
+			type = "perkGroupCategory",
+			id = _category.getID(),
+			name = _category.getName(),
+			order = _category.getOrderOfAssignment(),
+			min = _category.getMin(),
+			groups = _category.getGroups(),
 		};
 	}
 

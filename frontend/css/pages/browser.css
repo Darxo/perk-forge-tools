@@ -39,32 +39,31 @@
 	cursor: pointer;
 }
 
-/* Trees view */
-.tree-grid {
+/* Trees view: like Dynamic Perks' perk group overview, a row per perk group and a column per tier */
+.tree-table { padding: 0 .75rem .75rem; }
+.tree-tier-head, .tree-row {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-	gap: 1rem;
-	align-items: start;
-}
-.tree-group { padding: .6rem .75rem .75rem; }
-.tree-head {
-	display: flex;
-	align-items: center;
+	grid-template-columns: 15rem repeat(var(--tiers), minmax(0, 1fr));
 	gap: .5rem;
-	margin-bottom: .4rem;
-	font-weight: bold;
-}
-.tree-icon { width: 32px; height: 32px; flex: none; }
-.tree-rows { margin: 0; padding: 0; list-style: none; }
-.tree-row {
-	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: .3rem;
-	min-height: 46px;
-	padding: 2px 0;
-	border-top: 1px solid #0001;
 }
-.tree-row-num { width: 1.2rem; color: var(--ink-dim); font-size: .8rem; text-align: right; }
-.tree-row .perk-icon { width: 40px; height: 40px; }
+.tree-tier-head {	/* stays visible while scrolling the table */
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding: .4rem 0;
+	background: var(--parchment);
+	border-bottom: 1px solid var(--parchment-edge);
+	color: var(--ink-dim);
+	font-size: .85rem;
+	font-weight: bold;
+	text-align: center;
+}
+.tree-category { margin: .9rem 0 .2rem; color: var(--ink); font-size: 1.05rem; }
+.tree-row { min-height: 46px; padding: 2px 0; border-top: 1px solid #0001; }
+.tree-row:hover { background: #0000000a; }
+.tree-group-name { display: flex; align-items: center; gap: .5rem; font-weight: bold; }
+.tree-icon { width: 32px; height: 32px; flex: none; }
+.tree-cell { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }
+.tree-cell .perk-icon { width: 40px; height: 40px; }
 .perk-tile.is-dimmed { opacity: .25; }

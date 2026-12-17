@@ -37,7 +37,8 @@ HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
 # which also sorts the tooltips and images by key
 KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods", "images",
              "id", "type", "name", "family", "version", "label", "icon", "image", "text", "description",
-             "perkGroups", "perkId", "perkGroupId", "contentType", "error", "tree", "entries", "children", "script"]
+             "order", "min", "groups", "perkGroups", "perkGroupCategories",
+             "perkId", "perkGroupId", "contentType", "error", "tree", "entries", "children", "script"]
 KEY_RANK = {key: i for i, key in enumerate(KEY_ORDER)}
 
 
@@ -237,12 +238,20 @@ def main():
     end = records[-1]
     perks = sorted((r for r in records if r["type"] == "perk"), key=lambda r: (r["name"], r["id"]))
     groups = sorted((r for r in records if r["type"] == "perkGroup"), key=lambda r: (r["name"], r["id"]))
+    # The game's own category order is unstable for equal "order" values: sort by ID within them
+    categories = sorted((r for r in records if r["type"] == "perkGroupCategory"), key=lambda r: (r["order"], r["id"]))
     tooltips = {r.pop("key"): r for r in records if r["type"] == "tooltip"}
     perk_names = {p["id"]: p["name"] for p in perks}
     group_names = {g["id"]: g["name"] for g in groups}
 
-    for record in [*perks, *groups, *tooltips.values()]:
+    for record in [*perks, *groups, *categories, *tooltips.values()]:
         del record["type"]
+
+    # A category may list a group that no longer exists (e.g. removed by a mod): keep only exported groups
+    unknown_groups = []
+    for category in categories:
+        unknown_groups += [f"{category['id']}: {g}" for g in category["groups"] if g not in group_names]
+        category["groups"] = [g for g in category["groups"] if g in group_names]
     for tooltip in tooltips.values():
         entries = tooltip.get("entries", [])
         title = next((e.get("text") for e in entries if e.get("type") == "title"), None)
@@ -279,6 +288,7 @@ def main():
         "images": images,
         "perks": perks,
         "perkGroups": groups,
+        "perkGroupCategories": categories,
         "tooltips": tooltips,
     }
     write_json(staging / "perks.json", canonical(output))
@@ -294,7 +304,7 @@ def main():
     linked = set(LINK.findall(json.dumps([perks, groups, list(tooltips.values())], ensure_ascii=False)))
     missing = sorted(linked - tooltips.keys())
     print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
-    print(f"{len(perks)} perks, {len(groups)} perk groups, {len(tooltips)} tooltips, "
+    print(f"{len(perks)} perks, {len(groups)} perk groups in {len(categories)} categories, {len(tooltips)} tooltips, "
           f"{len(images)} of {len(end['images'])} images found, {new_images} new in the pool")
     print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families")
     if pruned:
@@ -305,6 +315,8 @@ def main():
         print(f"tooltip error {key}: {error}")
     if missing:
         print(f"WARNING: {len(missing)} linked tooltips were not exported, e.g. {', '.join(missing[:3])}")
+    if unknown_groups:
+        print(f"WARNING: categories list perk groups that were not exported (left out): {', '.join(unknown_groups)}")
 
 
 if __name__ == "__main__":

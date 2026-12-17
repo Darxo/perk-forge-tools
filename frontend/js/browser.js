@@ -162,62 +162,91 @@ function updateList(view, match) {
 	return [inTrees + outside, view.entries.length];
 }
 
-// Trees view: every named perk group with its rows, like in the game
+// Trees view, like Dynamic Perks' perk group overview: one row per perk group, one column per tier,
+// groups under their categories in the game's order, then the named groups in no category ("Special")
 function treesView(ds, index) {
-	const grid = el("div", "tree-grid");
-	const groups = [];
-	for (const group of ds.perkGroups) {
-		if (!group.name) continue;	// unnamed groups are no perk trees (e.g. enemy weapon groups)
-		const tiles = [];
-		const rows = el("ol", "tree-rows");
-		group.tree.forEach((row, i) => {
-			const cells = el("li", "tree-row", el("span", "tree-row-num", String(i + 1)));
-			for (const id of row) {
-				const perk = ds.perkById.get(id);
-				if (!perk) continue;
-				const tile = perkTile(ds, perk);
-				cells.append(tile);
-				tiles.push({ perk, tile });
-			}
-			rows.append(cells);
-		});
+	const named = ds.perkGroups.filter(g => g.name);	// unnamed groups are no perk trees (e.g. enemy weapon groups)
+	const tiers = Math.max(1, ...named.map(g => g.tree.length));
+	const label = group => index.groupLabels.get(group.id) ?? group.name;
 
-		const head = el("header", "tree-head");
-		head.dataset.group = group.id;	// hover: the game's perk group tooltip
-		const src = ds.gfx(group.icon);
-		if (src) {
-			const icon = el("img", "tree-icon");
-			icon.alt = "";
-			icon.src = src;
-			head.append(icon);
-		}
-		head.append(el("span", "tt-link", index.groupLabels.get(group.id) ?? group.name));
+	const sections = [];
+	const placed = new Set();
+	for (const category of ds.perkGroupCategories) {
+		const groups = category.groups.map(id => ds.groupById.get(id)).filter(g => g?.name);
+		for (const group of groups) placed.add(group.id);
+		if (groups.length) sections.push([category.name, groups]);
+	}
+	const rest = named.filter(g => !placed.has(g.id)).sort((a, b) => label(a).localeCompare(label(b)));
+	if (rest.length) sections.push([sections.length ? "Special" : "Perk groups", rest]);
 
-		const box = el("section", "tree-group parchment", [head, rows]);
-		grid.append(box);
-		groups.push({ group, box, tiles });
+	const table = el("div", "tree-table parchment");
+	table.style.setProperty("--tiers", tiers);
+	const tierHead = el("div", "tree-tier-head", el("span"));
+	for (let i = 1; i <= tiers; i++) tierHead.append(el("span", null, String(i)));
+	table.append(tierHead);
+
+	const blocks = [];
+	for (const [name, groups] of sections) {
+		const heading = el("h2", "tree-category", name);
+		const rows = groups.map(group => groupRow(ds, group, label(group), tiers));
+		table.append(heading, ...rows.map(r => r.row));
+		blocks.push({ heading, rows });
 	}
 	const empty = el("p", "status");
-	return { root: el("div", null, [empty, grid]), groups, empty };
+	return { root: el("div", null, [empty, table]), table, blocks, empty };
 }
 
-// Non-matching perks are dimmed, so each tree keeps its shape. Groups without a match are hidden while filtering
+function groupRow(ds, group, label, tiers) {
+	const name = el("div", "tree-group-name");
+	name.dataset.group = group.id;	// hover: the game's perk group tooltip
+	const src = ds.gfx(group.icon);
+	if (src) {
+		const icon = el("img", "tree-icon");
+		icon.alt = "";
+		icon.src = src;
+		name.append(icon);
+	}
+	name.append(el("span", "tt-link", label));
+
+	const row = el("div", "tree-row", name);
+	const tiles = [];
+	for (let i = 0; i < tiers; i++) {
+		const cell = el("div", "tree-cell");
+		for (const id of group.tree[i] ?? []) {
+			const perk = ds.perkById.get(id);
+			if (!perk) continue;
+			const tile = perkTile(ds, perk);
+			cell.append(tile);
+			tiles.push({ perk, tile });
+		}
+		row.append(cell);
+	}
+	return { group, row, tiles };
+}
+
+// Non-matching perks are dimmed, so each row keeps its shape. Rows without a match are hidden while filtering,
+// and so are category headings without a visible row
 function updateTrees(view, state, match) {
 	const filtering = Boolean(state.query.trim() || state.section || state.requirement);
 	const all = new Set();
 	const shown = new Set();
-	for (const { group, box, tiles } of view.groups) {
-		const matching = [];
-		for (const { perk, tile } of tiles) {
-			all.add(perk);
-			const ok = match(perk);
-			tile.classList.toggle("is-dimmed", !ok);
-			if (ok) matching.push(perk);
+	for (const block of view.blocks) {
+		for (const { group, row, tiles } of block.rows) {
+			const matching = [];
+			for (const { perk, tile } of tiles) {
+				all.add(perk);
+				const ok = match(perk);
+				tile.classList.toggle("is-dimmed", !ok);
+				if (ok) matching.push(perk);
+			}
+			row.hidden = state.group ? group.id !== state.group : filtering && !matching.length;
+			if (!row.hidden) for (const perk of matching) shown.add(perk);
 		}
-		box.hidden = state.group ? group.id !== state.group : filtering && !matching.length;
-		if (!box.hidden) for (const perk of matching) shown.add(perk);
+		block.heading.hidden = block.rows.every(r => r.row.hidden);
 	}
-	view.empty.hidden = view.groups.some(g => !g.box.hidden);
+	const anyRow = view.blocks.some(b => !b.heading.hidden);
+	view.table.hidden = !anyRow;
+	view.empty.hidden = anyRow;
 	view.empty.textContent = state.group === OUTSIDE
 		? "Perks outside the perk trees have no tree. The List view shows them."
 		: "No perk matches.";

@@ -37,6 +37,7 @@ export class Dataset {
 		this.mods = raw.mods ?? [];
 		this.perks = raw.perks ?? [];
 		this.perkGroups = raw.perkGroups ?? [];
+		this.perkGroupCategories = raw.perkGroupCategories ?? [];	// in the game's order; empty without Dynamic Perks
 		this.tooltips = raw.tooltips ?? {};
 		this.perkById = new Map(this.perks.map(p => [p.id, p]));
 		this.groupById = new Map(this.perkGroups.map(g => [g.id, g]));
