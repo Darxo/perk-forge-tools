@@ -26,6 +26,7 @@ FAMILIES = [
     ("legends", "Legends", "mod_legends"),
     ("vanilla", "Vanilla", "vanilla"),
 ]
+DEFAULT_FAMILY = "vanilla"  # site default on the first build: the unmodded game is the neutral entry point
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
 # Shared image pool: <site>/gfx/<first 2 hash chars>/<hash><ext>, one file per distinct content, shared by all datasets
@@ -160,13 +161,17 @@ def family_rank(family):
     return (order.index(family), "") if family in order else (len(order), family)
 
 
+def safe_family(name):
+    return UNSAFE.sub("-", name.lower()).strip("-")
+
+
 def dataset_identity(mods, game_version, args):
     labels = {f: label for f, label, _ in FAMILIES}
     main_mod = {f: mod_id for f, _, mod_id in FAMILIES}
     versions = {m["id"]: m["version"] for m in mods}
 
     if args.family:
-        family = UNSAFE.sub("-", args.family.lower()).strip("-")
+        family = safe_family(args.family)
     else:
         family = next((f for f, _, mod_id in FAMILIES if mod_id in versions), "vanilla")
     if family == "vanilla":
@@ -186,10 +191,18 @@ def dataset_identity(mods, game_version, args):
     }
 
 
-def register_dataset(site, dataset, generated):
-    """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index."""
+def read_index(site):
     index_path = site / "datasets.json"
-    index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
+    return json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
+
+
+def register_dataset(site, dataset, generated, default_family=None):
+    """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index.
+
+    defaultFamily: default_family if given; else the one already in datasets.json (set by hand or an earlier run),
+    as long as that family still has a dataset; else DEFAULT_FAMILY if it has one; else the first family.
+    """
+    index = read_index(site)
 
     labels = {f["id"]: f["label"] for f in index.get("families", [])}
     labels.setdefault(dataset["family"], dataset["familyLabel"])
@@ -207,12 +220,13 @@ def register_dataset(site, dataset, generated):
     datasets.sort(key=lambda d: family_rank(d["family"]))  # stable: newest first within each family
 
     families = sorted({d["family"] for d in datasets}, key=family_rank)
+    default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, families[0]) if f in families)
     index = {
-        "defaultFamily": families[0],
+        "defaultFamily": default,
         "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in families],
         "datasets": datasets,
     }
-    write_json(index_path, index)
+    write_json(site / "datasets.json", index)
     return index
 
 
@@ -224,6 +238,8 @@ def main():
     parser.add_argument("--family", help="dataset family, e.g. hardened (default: detected from the mod list)")
     parser.add_argument("--version", help="dataset version (default: the family's main mod version; the game version for vanilla)")
     parser.add_argument("--label", help="display name (default: '<Family> <version>')")
+    parser.add_argument("--default-family", help="family the site shows by default (default: keep the one in datasets.json; "
+                                                 f"on the first build {DEFAULT_FAMILY})")
     args = parser.parse_args()
 
     records = read_records(args.log)
@@ -234,6 +250,13 @@ def main():
     mods = sorted(meta["mods"], key=lambda m: m["name"].lower())
     game_version = meta.get("gameVersion")
     dataset = dataset_identity(mods, game_version, args)
+
+    # Checked before anything is written: the wanted default family must have a dataset after this build
+    default_family = safe_family(args.default_family) if args.default_family else None
+    if default_family:
+        known = {d["family"] for d in read_index(args.site).get("datasets", [])} | {dataset["family"]}
+        if default_family not in known:
+            raise SystemExit(f"--default-family {default_family}: no dataset of that family (known: {', '.join(sorted(known))})")
 
     end = records[-1]
     perks = sorted((r for r in records if r["type"] == "perk"), key=lambda r: (r["name"], r["id"]))
@@ -297,7 +320,7 @@ def main():
     if target_dir.exists():
         shutil.rmtree(target_dir)  # also removes the gfx/ folder of the old per-dataset layout
     staging.rename(target_dir)
-    index = register_dataset(args.site, dataset, generated)
+    index = register_dataset(args.site, dataset, generated, default_family)
     pruned = prune_pool(args.site, index)
 
     errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}
@@ -306,7 +329,8 @@ def main():
     print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
     print(f"{len(perks)} perks, {len(groups)} perk groups in {len(categories)} categories, {len(tooltips)} tooltips, "
           f"{len(images)} of {len(end['images'])} images found, {new_images} new in the pool")
-    print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families")
+    print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families, "
+          f"default family {index['defaultFamily']}")
     if pruned:
         print(f"image pool: {pruned} unused files deleted")
     if end.get("truncated"):
