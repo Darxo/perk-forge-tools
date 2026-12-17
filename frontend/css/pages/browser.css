@@ -60,7 +60,7 @@
 }
 .tree-tier-head > span { padding: .4rem 0; }
 .tree-tier-head > span + span { border-left: var(--tree-line); }
-.tree-category { margin: .9rem 0 .2rem; color: var(--ink); font-size: 1.05rem; }
+.tree-category { margin: 1rem 0 .3rem; color: var(--ink); font-size: 2.0rem; text-align: center; }
 .tree-row { min-height: 46px; border-top: var(--tree-line); }
 .tree-row:hover { background: #0000000a; }
 .tree-group-name { display: flex; align-items: center; gap: .5rem; padding: 2px 0; font-weight: bold; }
