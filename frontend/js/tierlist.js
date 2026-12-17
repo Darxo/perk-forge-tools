@@ -1,5 +1,6 @@
-// Tier List Maker (FRONTEND_PLAN.md, "Tier List Maker"): board, drag & drop, docked pool, "My tier lists", notes.
-// URL: ?ds=<dataset>&list=<id> shows a saved list; &new starts a new one; without either, the newest list of the dataset.
+// Tier List Maker (FRONTEND_PLAN.md, "Tier List Maker"): board, drag & drop, docked pool, "My tier lists", notes, sharing.
+// URL: ?ds=<dataset>&list=<id> shows a saved list; &new starts a new one; #v1.… opens a shared link (unsaved until
+// the first change); without any of these, the newest list of the dataset.
 // Opening a list with another dataset (the header's switcher keeps ?list) moves it there. Perks that dataset lacks
 // stay in the list, hidden, and return when the list is opened with a dataset that has them.
 import { startPage } from "./core/page.js";
@@ -13,8 +14,10 @@ import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
 import { noteField, renderNote } from "./tierlist/notes.js";
+import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, listFromHash, listToJson, listFromJson } from "./tierlist/share.js";
 
 const SAVE_DELAY = 400;	// ms after the last change
+const STATUS_TIME = 5000;	// ms a message next to "Copy link" stays
 const DOCK_MIN = 120;	// px
 const LABEL_MAX = 26;	// px, tier label font size; long labels shrink down to LABEL_MIN
 const LABEL_MIN = 11;
@@ -23,8 +26,10 @@ const PREF_DEFAULTS = { poolMode: "grouped", includeOutside: false, dockHeight: 
 startPage({
 	tool: "tierlist",
 	title: "Tier List",
-	render({ ds, index: datasetIndex, main }) {
-		new TierListPage(ds, datasetIndex, main).start();
+	async render({ ds, index: datasetIndex, main }) {
+		const page = new TierListPage(ds, datasetIndex, main);
+		await page.load();
+		page.start();
 	},
 });
 
@@ -41,9 +46,29 @@ class TierListPage {
 		this.marker = el("div", "drop-marker");
 		this.markerBefore = null;	// perk ID the dragged perk would be placed before; null: at the end
 		this.saveTimer = 0;
+		this.statusTimer = 0;
 		this.storageFailed = false;
 		this.poolCount = 0;
-		Object.assign(this, pickList(ds));	// list, saved, movedFrom
+		this.fromLink = false;	// opened from a shared link and not saved yet
+		this.loadError = null;	// a link or file that could not be opened
+	}
+
+	// Chooses the list: a shared link in the hash first, else pickList
+	async load() {
+		if (isShareHash(location.hash)) {
+			try {
+				this.list = await listFromHash(location.hash, this.ds);
+				this.saved = false;
+				this.movedFrom = null;
+				this.fromLink = true;
+				return;
+			} catch (error) {
+				if (!(error instanceof ShareError)) console.error(error);
+				this.loadError = error instanceof ShareError ? error.message : "This tier list link could not be opened.";
+				history.replaceState(null, "", location.pathname + location.search);	// drop the broken link
+			}
+		}
+		Object.assign(this, pickList(this.ds));	// list, saved, movedFrom
 	}
 
 	start() {
@@ -78,20 +103,37 @@ class TierListPage {
 
 		this.renderBoard();
 		this.renderPool();
+		this.updateLinkLength();
 	}
 
-	// Toolbar: "My tier lists", new, duplicate, delete
+	// Toolbar: "My tier lists", new, duplicate, delete; sharing on the right
 	toolbar() {
 		const popup = el("div", "list-popup parchment");
 		const menu = el("details", "list-menu", [el("summary", "control", "My tier lists ▾"), popup]);
 		menu.addEventListener("toggle", () => {
 			if (menu.open) this.fillListMenu(popup);
 		});
+
+		this.linkLength = el("span", "link-length");
+		this.linkStatus = el("span", "link-status");
+		const jsonMenu = el("details", "list-menu json-menu", [
+			el("summary", "control", "JSON ▾"),
+			el("div", "list-popup menu-actions parchment", [
+				button("Export as file", () => this.exportJson()),
+				button("Import a file…", () => this.importJson()),
+			]),
+		]);
+
 		return el("div", "tierlist-toolbar", [
 			menu,
 			button("+ New", () => location.assign(`${datasetUrl("tierlist.html", this.ds.entry.id)}&new`)),
 			button("Duplicate", () => this.duplicate()),
 			button("Delete", () => this.remove()),
+			el("span", "toolbar-spacer"),
+			this.linkStatus,
+			button("Copy link", () => this.copyLink()),
+			this.linkLength,
+			jsonMenu,
 		]);
 	}
 
@@ -140,6 +182,89 @@ class TierListPage {
 		location.assign(`${datasetUrl("tierlist.html", this.ds.entry.id)}&new`);
 	}
 
+	// Sharing
+
+	async copyLink() {
+		this.flush();
+		let url;
+		try {
+			url = await shareUrl(this.list, this.ds);
+		} catch (error) {
+			console.error(error);
+			this.setStatus("This browser cannot build share links. Share the JSON file instead.");
+			return;
+		}
+		this.showLinkLength(url.length);
+		const tooLong = url.length > DISCORD_LIMIT;
+		try {
+			await navigator.clipboard.writeText(url);
+			this.setStatus(tooLong ? "Copied, but too long for one Discord message. Shorten notes or share the JSON file." : "Link copied.");
+		} catch {
+			window.prompt("Copy this link:", url);	// clipboard blocked
+		}
+	}
+
+	async updateLinkLength() {
+		try {
+			this.showLinkLength((await shareUrl(this.list, this.ds)).length);
+		} catch {
+			this.linkLength.textContent = "";
+		}
+	}
+
+	showLinkLength(length) {
+		const tooLong = length > DISCORD_LIMIT;
+		this.linkLength.textContent = `${length} / ${DISCORD_LIMIT}`;
+		this.linkLength.classList.toggle("too-long", tooLong);
+		this.linkLength.title = tooLong
+			? "Longer than one Discord message allows. Shorten notes or share the JSON file."
+			: "Length of the share link. Discord allows 2,000 characters per message.";
+	}
+
+	setStatus(text) {
+		clearTimeout(this.statusTimer);
+		this.linkStatus.textContent = text;
+		this.statusTimer = setTimeout(() => this.linkStatus.textContent = "", STATUS_TIME);
+	}
+
+	exportJson() {
+		this.flush();
+		const blob = new Blob([listToJson(this.list)], { type: "application/json" });
+		const link = el("a");
+		link.href = URL.createObjectURL(blob);
+		link.download = `${fileName(this.list.title)}.json`;
+		document.body.append(link);
+		link.click();
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	}
+
+	// Saves the file's list as a new entry and opens it with its own dataset (the current one if that is not hosted)
+	importJson() {
+		const input = el("input");
+		input.type = "file";
+		input.accept = ".json,application/json";
+		input.addEventListener("change", async () => {
+			const file = input.files?.[0];
+			if (!file) return;
+			try {
+				const list = listFromJson(await file.text());
+				if (!this.datasetIndex.datasets.some(d => d.id === list.dataset)) list.dataset = this.ds.entry.id;
+				if (!storage.saveList(list)) {
+					this.storageFailed = true;
+					this.renderNotices();
+					return;
+				}
+				location.assign(listUrl(list));
+			} catch (error) {
+				if (!(error instanceof ShareError)) console.error(error);
+				this.loadError = error instanceof ShareError ? error.message : "This file could not be read.";
+				this.renderNotices();
+			}
+		});
+		input.click();
+	}
+
 	heading() {
 		return el("div", "tierlist-heading", [
 			this.textField("title-input", "Untitled tier list", this.list.title, 120, value => this.list.title = value),
@@ -164,16 +289,23 @@ class TierListPage {
 
 	renderNotices() {
 		const notes = [];
+		if (this.loadError) notes.push([this.loadError]);
+		if (this.fromLink) {
+			notes.push([
+				"Opened from a shared link. Your first change saves it to My tier lists.",
+				button("Save to My tier lists", () => this.save()),
+			]);
+		}
 		if (this.movedFrom) {
-			notes.push(`This list was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`);
+			notes.push([`This list was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`]);
 		}
 		const missing = this.list.tiers.flatMap(t => t.perks).filter(id => !this.ds.perkById.has(id)).length;
 		if (missing) {
-			notes.push(`${missing} ranked ${missing === 1 ? "perk is" : "perks are"} not in ${this.ds.entry.label}. `
-				+ "They stay in the list, hidden, and return with a dataset that has them.");
+			notes.push([`${missing} ranked ${missing === 1 ? "perk is" : "perks are"} not in ${this.ds.entry.label}. `
+				+ "They stay in the list, hidden, and return with a dataset that has them. Share links leave them out."]);
 		}
-		if (this.storageFailed) notes.push("Could not save: the browser's storage is full or disabled. Changes on this page will be lost.");
-		this.notices.replaceChildren(...notes.map(text => el("p", "notice", text)));
+		if (this.storageFailed) notes.push(["Could not save: the browser's storage is full or disabled. Changes on this page will be lost."]);
+		this.notices.replaceChildren(...notes.map(content => el("p", "notice", content)));
 	}
 
 	// Notes
@@ -476,6 +608,7 @@ class TierListPage {
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = 0;
 			this.save();
+			this.updateLinkLength();
 		}, SAVE_DELAY);
 	}
 
@@ -495,7 +628,9 @@ class TierListPage {
 		}
 		if (!failed && !this.saved) {
 			this.saved = true;
+			this.fromLink = false;
 			setUrlList(this.list.id);
+			this.renderNotices();
 		}
 	}
 
@@ -541,11 +676,17 @@ function listUrl(list) {
 	return `${datasetUrl("tierlist.html", list.dataset)}&list=${encodeURIComponent(list.id)}`;
 }
 
+// The saved list in the URL; a shared link's hash goes, so a reload opens the saved list
 function setUrlList(id) {
 	const url = new URL(location.href);
 	url.searchParams.set("list", id);
 	url.searchParams.delete("new");
+	url.hash = "";
 	history.replaceState(null, "", url);
+}
+
+function fileName(title) {
+	return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "tier-list";
 }
 
 // Tier label colors: background as chosen, text dark or light, whichever reads better

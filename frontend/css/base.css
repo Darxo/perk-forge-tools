@@ -15,6 +15,7 @@
 	--link: #6a3b0c;
 	--font: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
 	--sign-pad: .25em;	/* space around "+" before numbers; about the width of the &nbsp around Hardened's minus */
+	--warn: #e0704f;
 }
 
 * { box-sizing: border-box; }
