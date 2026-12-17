@@ -1,6 +1,6 @@
 // Tier list data: perk IDs per tier row (FRONTEND_PLAN.md, "Tier List Maker").
 // Lists work with perk IDs, not the dataset's perk order: perks the current dataset lacks stay in the list,
-// so switching to another dataset and back loses nothing. Share links (step 3c) convert to perk numbers.
+// so switching to another dataset and back loses nothing. Share links convert them to perk numbers (share.js).
 export const LIST_VERSION = 1;
 
 // Muted colors that suit the dark page; the label text is dark or light depending on the color
@@ -67,7 +67,7 @@ export function removeTier(list, index) {
 	list.tiers.splice(index, 1);
 }
 
-// A list read from storage (later: from a file or link) with every field present and valid; null if it is no tier list
+// A list read from storage, a JSON file or a share link, with every field present and valid; null if it is no tier list
 export function normalizeList(raw) {
 	if (!raw || typeof raw !== "object" || !Array.isArray(raw.tiers)) return null;
 	const text = value => typeof value === "string" ? value : "";
