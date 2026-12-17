@@ -3,14 +3,17 @@
 // - after LOCK_DELAY the tooltip locks: the mouse can enter it and hover its links, which opens the next one on top
 // - leaving a tooltip closes it and every tooltip above it
 // Unlocked tooltips ignore the mouse (pointer-events: none), so the pointer falls through them, as in the game.
+// A page may add a companion: a second, never locking tooltip beside a tooltip (the tier list's perk notes).
 const OPEN_DELAY = 300;
 const LOCK_DELAY = 500;
 const CLOSE_GRACE = 200;	// time to cross the gap between a link and its tooltip
 const MARGIN = 8;
+const GAP = 6;	// between a tooltip and its companion
 const ANCHOR = "[data-tt], [data-perk], [data-group]";
 
-const stack = [];	// { el, anchor, lockTimer }; index 0 was opened from the page
+const stack = [];	// { el, extra, anchor, lockTimer }; index 0 was opened from the page
 let resolve = () => null;
+let companion = () => null;
 let pending = null;	// { anchor, timer }: a link waiting for OPEN_DELAY
 let closeTimer = null;
 let lastTarget = null;
@@ -27,6 +30,11 @@ export function initTooltips(resolver) {
 	document.documentElement.addEventListener("mouseleave", closeTooltips);
 	window.addEventListener("blur", closeTooltips);
 	window.addEventListener("scroll", closeTooltips, { capture: true, passive: true });
+}
+
+// fn(anchor) returns content for a second tooltip beside the anchor's tooltip, or null. It opens and closes with it
+export function setTooltipCompanion(fn) {
+	companion = fn ?? (() => null);
 }
 
 // Closes every tooltip and cancels one about to open (e.g. when a drag starts: no pointer events arrive during it)
@@ -77,14 +85,23 @@ function open(anchor) {
 	const content = resolve(anchor);
 	if (!content) return;
 
-	const el = document.createElement("div");
-	el.className = "tooltip parchment";
+	const el = tooltipElement("tooltip parchment", content);
 	el.style.setProperty("--lock-delay", `${LOCK_DELAY}ms`);
-	el.append(content);
-	document.body.append(el);
 	place(el, anchor);
 
-	stack.push({ el, anchor, lockTimer: setTimeout(() => el.classList.add("locked"), LOCK_DELAY) });
+	const extraContent = companion(anchor);
+	const extra = extraContent ? tooltipElement("tooltip tooltip-side parchment", extraContent) : null;
+	if (extra) placeBeside(extra, el);
+
+	stack.push({ el, extra, anchor, lockTimer: setTimeout(() => el.classList.add("locked"), LOCK_DELAY) });
+}
+
+function tooltipElement(className, content) {
+	const el = document.createElement("div");
+	el.className = className;
+	el.append(content);
+	document.body.append(el);
+	return el;
 }
 
 // Below the link if it fits, else above it, else pinned to the window
@@ -104,11 +121,29 @@ function place(el, anchor) {
 	el.style.top = `${top}px`;
 }
 
+// Right of the main tooltip, else left of it; top edges aligned, kept inside the window
+function placeBeside(el, main) {
+	const rect = main.getBoundingClientRect();
+	const width = el.offsetWidth;
+	const height = el.offsetHeight;
+	const viewWidth = document.documentElement.clientWidth;
+	const viewHeight = document.documentElement.clientHeight;
+
+	let left = rect.right + GAP;
+	if (left + width > viewWidth - MARGIN) left = rect.left - width - GAP;
+	left = Math.max(MARGIN, left);
+	const top = Math.max(MARGIN, Math.min(rect.top, viewHeight - height - MARGIN));
+
+	el.style.left = `${left}px`;
+	el.style.top = `${top}px`;
+}
+
 function closeAbove(level) {
 	while (stack.length > level + 1) {
 		const tooltip = stack.pop();
 		clearTimeout(tooltip.lockTimer);
 		tooltip.el.remove();
+		tooltip.extra?.remove();
 	}
 }
 

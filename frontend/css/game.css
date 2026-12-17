@@ -116,3 +116,7 @@
 	font-size: .8rem;
 	line-height: 1.2rem;
 }
+
+/* Companion tooltip beside a tooltip (tier list perk notes): never locks, so no lock bar */
+.tooltip-side { max-width: 20rem; border-color: var(--gold); }
+.tooltip-side::before { display: none; }

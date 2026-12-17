@@ -18,7 +18,7 @@ export function newList(datasetId, preset = "standard") {
 		author: "",
 		note: "",
 		tiers: PRESETS[preset].map(([label, color]) => newTier(label, color)),
-		perkNotes: {},	// perk ID -> note (step 3b)
+		perkNotes: {},	// perk ID -> note
 		updated: null,
 	};
 }
@@ -71,6 +71,7 @@ export function removeTier(list, index) {
 export function normalizeList(raw) {
 	if (!raw || typeof raw !== "object" || !Array.isArray(raw.tiers)) return null;
 	const text = value => typeof value === "string" ? value : "";
+	const perkNotes = raw.perkNotes && typeof raw.perkNotes === "object" ? raw.perkNotes : {};
 	return {
 		version: LIST_VERSION,
 		id: text(raw.id) || newId(),
@@ -84,7 +85,7 @@ export function normalizeList(raw) {
 			note: text(tier.note),
 			perks: Array.isArray(tier.perks) ? [...new Set(tier.perks.filter(id => typeof id === "string"))] : [],
 		})),
-		perkNotes: raw.perkNotes && typeof raw.perkNotes === "object" ? { ...raw.perkNotes } : {},
+		perkNotes: Object.fromEntries(Object.entries(perkNotes).filter(([, note]) => typeof note === "string" && note.trim())),
 		updated: text(raw.updated) || null,
 	};
 }

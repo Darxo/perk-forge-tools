@@ -1,16 +1,18 @@
-// Tier List Maker (FRONTEND_PLAN.md, "Tier List Maker"), step 3a: board, drag & drop, docked pool, "My tier lists".
+// Tier List Maker (FRONTEND_PLAN.md, "Tier List Maker"): board, drag & drop, docked pool, "My tier lists", notes.
 // URL: ?ds=<dataset>&list=<id> shows a saved list; &new starts a new one; without either, the newest list of the dataset.
 // Opening a list with another dataset (the header's switcher keeps ?list) moves it there. Perks that dataset lacks
 // stay in the list, hidden, and return when the list is opened with a dataset that has them.
 import { startPage } from "./core/page.js";
 import { perkTile } from "./core/perkview.js";
-import { closeTooltips } from "./core/tooltip.js";
+import { closeTooltips, setTooltipCompanion } from "./core/tooltip.js";
+import { setPanelExtension } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
 import { searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
 import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
+import { noteField, renderNote } from "./tierlist/notes.js";
 
 const SAVE_DELAY = 400;	// ms after the last change
 const DOCK_MIN = 120;	// px
@@ -51,6 +53,7 @@ class TierListPage {
 			this.toolbar(),
 			this.notices,
 			this.heading(),
+			this.listNote(),
 			this.board,
 			button("+ Add tier row", () => {
 				this.list.tiers.push(model.newTier());
@@ -60,6 +63,10 @@ class TierListPage {
 		this.dockEl = this.dock();
 		document.body.append(this.dockEl);
 		this.applyDock();
+
+		// Perk notes: a second tooltip beside the perk tooltip, and an editor in the detail panel
+		setTooltipCompanion(anchor => this.noteTooltip(anchor.dataset.perk));
+		setPanelExtension(perk => this.panelNote(perk));
 
 		document.addEventListener("click", event => {	// a click elsewhere closes open menus
 			for (const menu of document.querySelectorAll("details.tier-menu[open], details.list-menu[open]")) {
@@ -169,6 +176,57 @@ class TierListPage {
 		this.notices.replaceChildren(...notes.map(text => el("p", "notice", text)));
 	}
 
+	// Notes
+
+	listNote() {
+		return noteField(this.ds, {
+			value: this.list.note,
+			className: "list-note",
+			addLabel: "+ Add a note for the whole list",
+			placeholder: "What this list is about: assumptions, builds, difficulty. Mention perks as [Name].",
+			onInput: text => {
+				this.list.note = text;
+				this.scheduleSave();
+			},
+		});
+	}
+
+	// The perk note beside the perk tooltip; null without a note
+	noteTooltip(perkId) {
+		const note = perkId ? this.list.perkNotes[perkId] : null;
+		if (!note) return null;
+		return el("div", null, [el("div", "tt-title", "Note"), el("div", "note-text", renderNote(this.ds, note))]);
+	}
+
+	// "Your note" in the detail panel, below the perk
+	panelNote(perk) {
+		return el("section", "panel-note", [
+			el("h3", "panel-note-title", "Your note"),
+			noteField(this.ds, {
+				value: this.list.perkNotes[perk.id] ?? "",
+				className: "perk-note-field",
+				addLabel: "+ Add a note to this perk",
+				placeholder: "Why this perk is in its tier. Mention perks as [Name].",
+				onInput: text => this.setPerkNote(perk.id, text),
+				onDone: () => this.refreshMarkers(perk.id),
+			}),
+		]);
+	}
+
+	setPerkNote(perkId, text) {
+		if (text) this.list.perkNotes[perkId] = text;
+		else delete this.list.perkNotes[perkId];
+		this.scheduleSave();
+	}
+
+	// Note markers on every tile of this perk, without rebuilding the board (a click in progress would be lost)
+	refreshMarkers(perkId) {
+		const hasNote = Boolean(this.list.perkNotes[perkId]);
+		for (const tile of document.querySelectorAll(`.perk-tile[data-perk="${CSS.escape(perkId)}"]`)) {
+			tile.classList.toggle("has-note", hasNote);
+		}
+	}
+
 	// Board
 
 	renderBoard() {
@@ -189,7 +247,18 @@ class TierListPage {
 			if (perk) perks.append(this.tile(perk));
 		}
 		this.dropZone(perks, i);
-		return el("div", "tier-row", [head, perks, this.tierMenu(tier, i, head)]);
+
+		const note = noteField(this.ds, {
+			value: tier.note,
+			className: "tier-note",
+			addLabel: "+ note",
+			placeholder: "Why these perks share this tier. Mention perks as [Name].",
+			onInput: text => {
+				tier.note = text;
+				this.scheduleSave();
+			},
+		});
+		return el("div", "tier-block", [el("div", "tier-row", [head, perks, this.tierMenu(tier, i, head)]), note]);
 	}
 
 	tierMenu(tier, i, head) {
@@ -336,6 +405,7 @@ class TierListPage {
 	tile(perk) {
 		const tile = perkTile(this.ds, perk);
 		tile.draggable = true;
+		tile.classList.toggle("has-note", Boolean(this.list.perkNotes[perk.id]));
 		tile.querySelector("img")?.setAttribute("draggable", "false");	// drag the tile, not its image
 		tile.addEventListener("dragstart", event => {
 			this.drag = perk.id;

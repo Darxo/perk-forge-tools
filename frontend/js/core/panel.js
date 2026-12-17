@@ -1,11 +1,13 @@
 // Detail panel: a click on a perk pins it at the side of the page, until closed or another perk is clicked.
 // Its links open nested tooltips by hover, like everywhere else. Only perks open in the panel.
+// A page may add an extension below the perk (the tier list's note editor).
 import { perkDetails } from "./perkview.js";
 import { toolUrl } from "./tools.js";
 import { el } from "./dom.js";
 
 const PERK = "[data-perk], [data-perk-id]";
 let panel = null;
+let extension = () => null;
 
 export function initPanel(ds) {
 	panel = el("aside", "detail-panel parchment");
@@ -25,13 +27,19 @@ export function initPanel(ds) {
 	});
 }
 
+// fn(perk) returns extra content shown below the perk in the panel, or null
+export function setPanelExtension(fn) {
+	extension = fn ?? (() => null);
+}
+
 export function showPerk(ds, perk) {
 	const close = el("button", "panel-close", "×");
 	close.type = "button";
 	close.title = "Close (Esc)";
 	close.addEventListener("click", closePanel);
 
-	panel.replaceChildren(close, perkDetails(ds, perk), linkButton(ds, perk));
+	const extra = extension(perk);
+	panel.replaceChildren(close, perkDetails(ds, perk), ...(extra ? [extra] : []), linkButton(ds, perk));
 	panel.hidden = false;
 	panel.scrollTop = 0;
 	document.body.classList.add("panel-open");
