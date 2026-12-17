@@ -60,7 +60,7 @@ function switchDataset(id) {
 	location.assign(url);
 }
 
-// "Game 1.5.2.3 · 5 DLCs · 13 mods"; the popup lists the base game and its DLCs apart from the mods.
+// "Game 1.5.2.3 · 13 mods" (DLCs add no perks: only the popup lists them, apart from the mods).
 // Also in the column heads of Compare
 export function modList(ds) {
 	const vanilla = ds.mods.find(m => m.id === "vanilla");
@@ -86,7 +86,6 @@ export function modList(ds) {
 
 	const label = [
 		gameVersion ? `Game ${gameVersion}` : null,
-		dlcs.length ? `${dlcs.length} ${dlcs.length === 1 ? "DLC" : "DLCs"}` : null,
 		`${mods.length} ${mods.length === 1 ? "mod" : "mods"}`,
 	].filter(Boolean).join(" · ");
 	const menu = el("details", "mods-menu", [el("summary", null, label), popup]);
