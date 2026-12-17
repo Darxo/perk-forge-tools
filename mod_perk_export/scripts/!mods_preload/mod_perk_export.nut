@@ -1,7 +1,7 @@
 ::PerkExport <- {
 	ID = "mod_perk_export",
 	Name = "Perk Export",
-	Version = "0.2.0",
+	Version = "0.3.0",
 	FormatVersion = 1,		// Export format, see EXPORT_FORMAT.md. Bump on every format change, together with build_data.py
 	ChunkSize = 8000,		// Characters per log line; the logger is known to handle ~15000
 	MaxTooltips = 5000,		// Safety net against link cycles that create new keys (e.g. Obj+)
