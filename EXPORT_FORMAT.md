@@ -123,6 +123,12 @@ Family detection: the first of these mods that is installed decides; its version
 - Dataset ID: `<family>-<version>`, lowercase, characters other than `a-z 0-9 . _ -` replaced by `-`
 - Building a dataset whose ID exists replaces it completely
 
+**Published datasets are permanent and keep their perk list.** Tier list share links refer to perks by their position in a dataset's `perks` array (sorted by name, then ID), and links live forever (Discord, forums).
+- A published dataset is never deleted
+- It may be rebuilt (e.g. to fix an export bug) only if its set of perk IDs and their names stay the same. Text changes are fine
+- A different perk list (other mods, a new mod version) is a new dataset with its own ID
+- The website checks this: a share link carries a checksum of the dataset's perk ID list and warns if it no longer matches
+
 ## datasets.json
 
 ```json
