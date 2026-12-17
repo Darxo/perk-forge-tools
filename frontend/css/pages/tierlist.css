@@ -113,10 +113,11 @@
 /* Drag & drop */
 .perk-tile[draggable="true"] { cursor: grab; }
 .perk-tile.is-dragging { opacity: .3; }
-.drop-marker {	/* takes no room: its negative margins cancel its width */
+.drop-marker {	/* takes no room: its negative margins cancel its width. min-height: visible in an empty row too */
 	flex: none;
 	align-self: stretch;
 	width: 4px;
+	min-height: 50px;
 	margin: 2px -2px;
 	background: var(--gold);
 	border-radius: 2px;
