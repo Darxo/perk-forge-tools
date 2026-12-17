@@ -36,7 +36,7 @@ Numbers from the export of Hardened 1.27.0:
 2. It reads every perk definition (`::Const.Perks.LookupMap`)
 3. It finds every nested tooltip link in the descriptions and queries that tooltip the same way the game does on hover. It repeats this for links in those tooltips, until no new links appear
 4. It writes everything as JSON records into the game's `log.html`
-5. `tools/build_data.py` reassembles the records, writes `perks.json`, copies every referenced image out of the game's data archives, and registers the result as a **dataset** in the website's `datasets.json`
+5. `tools/build_data.py` reassembles the records, writes `perks.json`, stores every referenced image from the game's data archives in the shared image pool, and registers the result as a **dataset** in the website's `datasets.json`
 
 The website consumes only the output of step 5.
 
@@ -46,10 +46,12 @@ Usage:
 python tools/build_data.py --data "<game>/data" --site "<website>/data"
 ```
 
+Within one build, an image present in several archives is taken like the game does: the archive loaded last (by name) wins.
+
 | Argument | Content |
 |---|---|
 | `--data` | The game's `data` folder. Required |
-| `--site` | The website's data folder, holding `datasets.json` and one folder per dataset. Required |
+| `--site` | The website's data folder, holding `datasets.json`, the image pool `gfx/` and one folder per dataset. Required |
 | `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
 | `--family` | Dataset family. Default: detected from the mod list (see [Datasets](#datasets)) |
 | `--version` | Dataset version. Default: version of the family's main mod; the game version for Vanilla |
@@ -60,22 +62,28 @@ python tools/build_data.py --data "<game>/data" --site "<website>/data"
 ```
 data/							The website's data folder (--site)
 	datasets.json				Index of all datasets
+	gfx/						Shared image pool of all datasets, one file per distinct image content
+		3f/3f2a9c61d0e4b7a5.png
+		a1/a17be0c2f5d39e48.png
+		...
 	hardened-1.27.0/			One folder per dataset
 		perks.json				All data of this dataset, UTF-8
-		gfx/					All referenced images, at their in-game paths
-			ui/perks/perk_37.png
-			ui/perk_groups/rf_cleaver.png
-			ui/icons/melee_skill.png
-			skills/passive_03.png
-			...
 	reforged-0.9.3/
-		...
+		perks.json
 ```
 
-- Every image path in `perks.json` is relative to the dataset's `gfx/` (e.g. `ui/perks/perk_37.png` is the file `data/hardened-1.27.0/gfx/ui/perks/perk_37.png`)
+## Images
+
+Images live in a shared, **content-addressed pool**: each file is named after the hash of its bytes, so every distinct image is stored once, whatever its in-game path and however many datasets use it.
+Two datasets with different images under the same in-game path (e.g. a mod that changes a vanilla icon) simply get two pool files.
+
+- The data refers to images by their **in-game path**, relative to `gfx/` (e.g. `ui/perks/perk_37.png`)
 	- Exception: `[img]` tags inside texts contain the `gfx/` prefix (see [Text Markup](#text-markup))
 	- Exception: the `image` field of `image` entries is relative to `gfx/ui/items/`, and these files are not exported (see [Known Issues](#known-issues))
-- All images are PNG
+- The `images` table of `perks.json` maps each in-game path to its pool file, relative to `data/gfx/`: `"ui/perks/perk_37.png": "3f/3f2a9c61d0e4b7a5.png"` is the file `data/gfx/3f/3f2a9c61d0e4b7a5.png`
+	- A path missing from `images` has no image (not found in the game's archives): show none
+- Pool file name: the first 16 hex characters of the SHA-256 of the file's bytes, in a folder named after its first 2 characters, with the original extension. All images are PNG
+- Every build deletes pool files that no dataset listed in `datasets.json` references. To remove a dataset: delete its folder and its `datasets.json` entry; the next build cleans up its images
 
 # Format Version
 
@@ -94,7 +102,7 @@ Current version: **1**.
 
 | Version | Changes |
 |---|---|
-| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json`. Amended before the first publication: perk group `description` and `entries`, tooltip `perkGroupId` |
+| 1 | First versioned format: `formatVersion`, `gameVersion`, `dataset`, `mods` as a full list, `datasets.json`. Amended before the first publication: perk group `description` and `entries`, tooltip `perkGroupId`, shared image pool with the `images` table |
 
 Until the first dataset is published, format 1 may still be amended in place (no published data to stay compatible with). From the first publication on, every change bumps the version.
 
@@ -156,6 +164,10 @@ Top level:
 		{ "id": "mod_msu", "name": "Modding Standards & Utilities (MSU)", "version": "1.9.0" },
 		{ "id": "mod_reforged", "name": "Reforged", "version": "0.9.3" }
 	],
+	"images": {
+		"ui/perks/perk_37.png": "3f/3f2a9c61d0e4b7a5.png",
+		...
+	},
 	"perks": [ ... ],
 	"perkGroups": [ ... ],
 	"tooltips": { ... }
@@ -169,9 +181,12 @@ Top level:
 | `gameVersion` | string | Battle Brothers version, as the game reports it (`::GameInfo.getVersionNumber()`, e.g. `1.5.1.7`) |
 | `dataset` | object | This dataset's `id`, `family`, `version`, `label` (as in `datasets.json`) |
 | `mods` | array | Every mod registered with Modern Hooks during the export, sorted by name (case-insensitive). See [Mod](#mod) |
-| `perks` | array | All perks, sorted by name |
-| `perkGroups` | array | All perk groups, sorted by name. Empty without Dynamic Perks |
-| `tooltips` | object | Tooltip key -> tooltip. Empty without Nested Tooltips |
+| `images` | object | In-game image path -> file in the image pool, sorted by path. See [Images](#images) |
+| `perks` | array | All perks, sorted by name, then ID |
+| `perkGroups` | array | All perk groups, sorted by name, then ID. Empty without Dynamic Perks |
+| `tooltips` | object | Tooltip key -> tooltip, sorted by key. Empty without Nested Tooltips |
+
+The file is written with a fixed key order inside every object and LF line endings, so a rebuild with unchanged data changes only `generated`.
 
 ## Mod
 
