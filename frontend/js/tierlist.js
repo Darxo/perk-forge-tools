@@ -196,6 +196,7 @@ class TierListPage {
 			this.setStatus("This browser cannot build share links. Share the JSON file instead.");
 			return;
 		}
+		this.lengthRun = (this.lengthRun ?? 0) + 1;	// cancels updates still running: this URL is the newest
 		this.showLinkLength(url.length);
 		const tooLong = url.length > DISCORD_LIMIT;
 		try {
@@ -208,7 +209,9 @@ class TierListPage {
 
 	async updateLinkLength() {
 		try {
-			this.showLinkLength((await shareUrl(this.list, this.ds)).length);
+			const run = this.lengthRun = (this.lengthRun ?? 0) + 1;
+			const length = (await shareUrl(this.list, this.ds)).length;
+			if (run === this.lengthRun) this.showLinkLength(length);	// an older, slower run must not overwrite a newer one
 		} catch {
 			this.linkLength.textContent = "";
 		}
