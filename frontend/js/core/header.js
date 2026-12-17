@@ -50,6 +50,7 @@ function datasetSwitcher(index, ds) {
 function switchDataset(id) {
 	const url = new URL(location.href);
 	url.searchParams.set("ds", id);
+	url.hash = ""; // a shared tier list link only fits the dataset it was made with
 	location.assign(url);
 }
 
