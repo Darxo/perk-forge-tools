@@ -1,0 +1,30 @@
+/* pages/index.css: the start page */
+
+/* Start page */
+.tool-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+	gap: 1rem;
+	margin: 1.5rem 0 2.5rem;
+}
+.tool-tile { display: block; padding: 1rem 1.25rem; text-decoration: none; }
+a.tool-tile:hover { outline: 2px solid var(--gold); }
+.tool-tile h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
+.tool-tile p { margin: 0; color: var(--ink-dim); font-size: .95rem; }
+.tool-tile.soon { opacity: .55; }
+.soon-badge {
+	margin-left: .5rem;
+	color: var(--ink-dim);
+	font-size: .75rem;
+	font-weight: normal;
+	font-style: italic;
+}
+
+.dataset-families {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	gap: 1rem;
+}
+.dataset-family h3 { margin: 0 0 .3rem; color: var(--text); }
+.dataset-family ul { margin: 0; padding-left: 1.1rem; color: var(--text-dim); }
+.dataset-family a.current { font-weight: bold; }

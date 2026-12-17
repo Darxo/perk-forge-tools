@@ -1,0 +1,17 @@
+/* pages/browser.css: the Perk Browser */
+
+/* Perk cards */
+.perk-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+	gap: 1rem;
+	align-items: start;
+}
+
+.other-perks { margin-top: 2rem; }
+.other-perks > summary {
+	margin-bottom: 1rem;
+	color: var(--text-dim);
+	font-size: 1.1rem;
+	cursor: pointer;
+}

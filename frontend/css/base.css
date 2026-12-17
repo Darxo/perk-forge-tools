@@ -1,0 +1,62 @@
+/* Perk Forge: dark wood page, parchment for everything with game text (the game's text colors are made for parchment) */
+:root {
+	--bg: #17110c;
+	--bg-light: #2a1e14;
+	--wood: #3a2a1c;
+	--line: #5a4329;
+	--text: #e6d8b8;
+	--text-dim: #a8977a;
+	--gold: #c9a24a;
+	--parchment: #ecdfbf;
+	--parchment-dark: #dccaa0;
+	--parchment-edge: #8a6d43;
+	--ink: #2a1f14;
+	--ink-dim: #5c4a35;
+	--link: #6a3b0c;
+	--font: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+	--sign-pad: .25em;	/* space around "+" before numbers; about the width of the &nbsp around Hardened's minus */
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+
+body {
+	min-height: 100vh;
+	background: radial-gradient(ellipse at top, var(--bg-light), var(--bg) 70%) fixed;
+	color: var(--text);
+	font: 16px/1.45 var(--font);
+}
+
+a { color: var(--gold); }
+
+main {
+	max-width: 1400px;
+	margin: 0 auto;
+	padding: 1.5rem;
+}
+.status { color: var(--text-dim); }
+.error {
+	padding: 1rem;
+	background: #4a1712;
+	border: 1px solid #8f1e1e;
+	border-radius: 4px;
+	white-space: pre-wrap;
+}
+.page-title { margin: 0 0 .25rem; color: var(--gold); font-size: 1.6rem; }
+.page-intro { margin: 0 0 1.25rem; color: var(--text-dim); }
+.section-title { margin: 0 0 .75rem; color: var(--gold); font-size: 1.25rem; }
+.notice {
+	padding: .5rem .8rem;
+	background: #0003;
+	border: 1px solid var(--line);
+	color: var(--text-dim);
+}
+
+/* Parchment surfaces */
+.parchment {
+	background: linear-gradient(var(--parchment), var(--parchment-dark));
+	color: var(--ink);
+	border: 1px solid var(--parchment-edge);
+	border-radius: 3px;
+	box-shadow: 0 2px 6px #000a;
+}

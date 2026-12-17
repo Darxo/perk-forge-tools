@@ -1,0 +1,118 @@
+/* game.css: game content: perk cards and tiles, perk groups, text markup, tooltips. Every page that shows perks */
+
+/* Perk cards */
+.perk-card { padding: .75rem 1rem; }
+.perk-card-head {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	margin-bottom: .5rem;
+}
+.perk-icon { width: 48px; height: 48px; flex: none; }
+.perk-name { margin: 0; font-size: 1.15rem; }
+.perk-desc { font-size: .95rem; }
+
+.perk-groups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .25rem .75rem;
+	margin: .6rem 0 0;
+	padding: .5rem 0 0;
+	border-top: 1px solid #0002;
+	color: var(--ink-dim);
+	font-size: .85rem;
+	list-style: none;
+}
+.perk-groups li { display: flex; align-items: center; gap: .3rem; }
+.group-icon { width: 20px; height: 20px; }
+
+.perk-details .perk-icon { width: 64px; height: 64px; }
+.perk-details .perk-name { font-size: 1.35rem; }
+.perk-note { margin: .75rem 0 0; color: var(--ink-dim); font-size: .85rem; font-style: italic; }
+.perk-card.is-selected { outline: 2px solid var(--gold); }
+.perk-tile.is-selected { border-color: var(--gold); }
+
+/* Perk tiles */
+.perk-tile {
+	padding: 0;
+	line-height: 0;
+	background: #0004;
+	border: 1px solid var(--line);
+	cursor: pointer;
+}
+.perk-tile:hover { border-color: var(--gold); }
+
+/* Text markup */
+.tt-link {
+	color: var(--link);
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+	cursor: help;
+}
+.tt-link:hover { text-decoration-style: solid; }
+.inline-img { height: 1.1em; vertical-align: -.15em; }
+.sign-plus { padding: 0 var(--sign-pad); }
+
+/* Tooltips */
+.tooltip {
+	position: fixed;
+	z-index: 1000;
+	max-width: 26rem;
+	padding: .6rem .8rem;
+	font-size: .95rem;
+	pointer-events: none;	/* until locked, the mouse passes through, like in the game */
+}
+.tooltip.locked { pointer-events: auto; }
+.tooltip::before {	/* lock progress: fills up until the tooltip can be entered */
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 3px;
+	width: 0;
+	background: var(--gold);
+	animation: tooltip-lock var(--lock-delay) linear forwards;
+}
+.tooltip.locked::before { width: 100%; animation: none; }
+@keyframes tooltip-lock { to { width: 100%; } }
+
+.tt-title { margin-bottom: .35rem; font-size: 1.05rem; font-weight: bold; }
+.tt-desc { margin-bottom: .4rem; }
+.tt-line {
+	display: flex;
+	align-items: flex-start;
+	gap: .4rem;
+	margin: .2rem 0;
+}
+.tt-icon { width: 20px; height: 20px; flex: none; margin-top: .1rem; }
+.tt-hint { color: var(--ink-dim); font-style: italic; }
+.tt-children { margin-left: 1.6rem; }
+.tt-perk-line { cursor: help; }
+.tt-perk-line .tt-text {
+	color: var(--link);
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+}
+.tt-perk-line:hover .tt-text { text-decoration-style: solid; }
+.tt-divider {
+	margin: .4rem 0;
+	border: 0;
+	border-top: 1px solid var(--parchment-edge);
+	opacity: .6;
+}
+.tt-bar { display: flex; align-items: center; gap: .4rem; margin: .3rem 0; }
+.tt-bar-track {
+	position: relative;
+	flex: 1;
+	height: 1.2rem;
+	background: #0003;
+	border: 1px solid var(--parchment-edge);
+}
+.tt-bar-fill { height: 100%; background: #7a6a4a; }
+.tt-bar-text {
+	position: absolute;
+	inset: 0;
+	text-align: center;
+	font-size: .8rem;
+	line-height: 1.2rem;
+}
