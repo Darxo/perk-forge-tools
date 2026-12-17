@@ -25,7 +25,7 @@ export async function startPage({ tool = null, title = null, render }) {
 
 		document.title = [title, ds.entry.label, "Perk Forge"].filter(Boolean).join(" – ");
 		fillHeader(document.getElementById("site-header"), index, ds, tool);
-		fillFooter(document.getElementById("site-footer"), ds);
+		fillFooter(document.getElementById("site-footer"));
 		initTooltips(tooltipResolver(ds));
 		initPanel(ds);
 
@@ -56,15 +56,11 @@ function rememberDataset(id) {
 	}
 }
 
-function fillFooter(footer, ds) {
-	const source = [`Data: ${ds.entry.label}`];
-	if (ds.generated) source.push(`exported ${ds.generated.slice(0, 10)}`);
-	if (ds.gameVersion) source.push(`Battle Brothers ${ds.gameVersion}`);
-
+// The same on every page: the header shows the dataset
+function fillFooter(footer) {
 	footer.replaceChildren(
-		el("p", null, source.join(", ")),
 		el("p", null, "Battle Brothers © Overhype Studios. Perk texts and icons belong to Overhype Studios "
-			+ "and to the authors of the mods in this dataset. Perk Forge is a fan project, not affiliated with Overhype Studios."),
+			+ "and to the authors of the mods that add or change them. Perk Forge is a fan project, not affiliated with Overhype Studios."),
 		el("p", null, [
 			"Perk Forge is free and stays free: its ",
 			link(SOURCE_URL, "source code"),
