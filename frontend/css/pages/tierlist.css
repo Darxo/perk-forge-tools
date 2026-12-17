@@ -260,4 +260,5 @@ body.panel-open .pool-dock { right: 24rem; }
 .panel-note-title { margin: 0 0 .3rem; font-size: 1rem; }
 .panel-note .note-add, .panel-note .note-edit, .panel-note .note-hint { color: var(--ink-dim); }
 .panel-note .note-add:hover, .panel-note .note-edit:hover { color: var(--link); }
-.panel-note .note-input { background: #fffaf0; color: var(--ink); border-color: var(--parchment-edge); }
+.panel-note .note-input { background: var(--field-light); color: var(--ink); border-color: var(--parchment-edge); }
+

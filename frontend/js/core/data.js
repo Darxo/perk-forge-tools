@@ -1,4 +1,5 @@
 // Loads datasets.json and single datasets. Format: perk-forge-tools/EXPORT_FORMAT.md
+// Pages opened from file:// never get here (modules do not load from files): filecheck.js explains that case
 const DATA_ROOT = "data/";
 
 // Every format version ever published must stay readable (EXPORT_FORMAT.md, "Format Version")
