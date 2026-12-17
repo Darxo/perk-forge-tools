@@ -4,6 +4,8 @@
 // - leaving a tooltip closes it and every tooltip above it
 // Unlocked tooltips ignore the mouse (pointer-events: none), so the pointer falls through them, as in the game.
 // A page may add a companion: a second, never locking tooltip beside a tooltip (the tier list's perk notes).
+// A page showing several datasets marks each one's area with data-ds: a tooltip takes over the data-ds of its link's area,
+// so the resolver can read it from any link, also from links in nested tooltips.
 const OPEN_DELAY = 300;
 const LOCK_DELAY = 500;
 const CLOSE_GRACE = 200;	// time to cross the gap between a link and its tooltip
@@ -87,6 +89,8 @@ function open(anchor) {
 
 	const el = tooltipElement("tooltip parchment", content);
 	el.style.setProperty("--lock-delay", `${LOCK_DELAY}ms`);
+	const area = anchor.closest("[data-ds]");
+	if (area) el.dataset.ds = area.dataset.ds;
 	place(el, anchor);
 
 	const extraContent = companion(anchor);
