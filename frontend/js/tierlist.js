@@ -14,6 +14,8 @@ import * as storage from "./tierlist/storage.js";
 
 const SAVE_DELAY = 400;	// ms after the last change
 const DOCK_MIN = 120;	// px
+const LABEL_MAX = 26;	// px, tier label font size; long labels shrink down to LABEL_MIN
+const LABEL_MIN = 11;
 const PREF_DEFAULTS = { poolMode: "grouped", includeOutside: false, dockHeight: 300, dockOpen: true };
 
 startPage({
@@ -171,11 +173,14 @@ class TierListPage {
 
 	renderBoard() {
 		this.board.replaceChildren(...this.list.tiers.map((tier, i) => this.tierRow(tier, i)));
+		for (const label of this.board.querySelectorAll(".tier-label")) fitLabel(label);	// needs the layout: after insertion
 		this.renderNotices();
 	}
 
 	tierRow(tier, i) {
-		const head = el("div", "tier-head", this.textField("tier-label", "Tier", tier.label, 30, value => tier.label = value));
+		const label = this.textField("tier-label", "Tier", tier.label, 30, value => tier.label = value);
+		label.addEventListener("input", () => fitLabel(label));
+		const head = el("div", "tier-head", label);
 		paint(head, tier.color);
 
 		const perks = el("div", "tier-perks");
@@ -479,6 +484,19 @@ function paint(head, color) {
 	const brightness = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
 	head.style.background = color;
 	head.style.color = brightness > 150 ? "#1a140e" : "#fff8e8";
+}
+
+// A tier label shrinks to fit its box: text width grows linearly with the font size, so one measurement gives the size.
+// Below LABEL_MIN the text would be unreadable; longer labels then scroll inside the box
+const measure = document.createElement("canvas").getContext("2d");
+
+function fitLabel(input) {
+	const style = getComputedStyle(input);
+	const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+	measure.font = `${style.fontWeight} ${LABEL_MAX}px ${style.fontFamily}`;
+	const width = measure.measureText(input.value || input.placeholder).width;
+	const size = width > room ? Math.max(LABEL_MIN, Math.floor((LABEL_MAX * room) / width)) : LABEL_MAX;
+	input.style.fontSize = `${size}px`;
 }
 
 function button(label, onClick, className = "control") {
