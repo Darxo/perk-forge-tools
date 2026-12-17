@@ -60,6 +60,8 @@
 	padding: .6rem .8rem;
 }
 .mods-title { margin-bottom: .3rem; font-weight: bold; }
+.mods-title:not(:first-child) { margin-top: .7rem; padding-top: .5rem; border-top: 1px solid var(--parchment-edge); }
+.mods-none { margin: 0; color: var(--ink-dim); font-size: .85rem; }
 .mods-popup table { border-collapse: collapse; font-size: .85rem; }
 .mods-popup td { padding: .1rem .75rem .1rem 0; }
 .mod-version { color: var(--ink-dim); white-space: nowrap; }
