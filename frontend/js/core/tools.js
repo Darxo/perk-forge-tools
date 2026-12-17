@@ -7,7 +7,7 @@ export const TOOLS = [
 	{ id: "planner", label: "Build Planner", href: "planner.html", ready: false,
 		blurb: "Plan a brother's perk groups and perks" },
 	{ id: "diff", label: "Version Diff", href: "diff.html", ready: false,
-		blurb: "What changed between two versions" },
+		blurb: "Compare perks across versions and mods, side by side" },
 ];
 
 // Links keep the chosen dataset, so switching tools does not switch data
