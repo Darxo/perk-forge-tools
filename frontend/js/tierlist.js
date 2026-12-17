@@ -15,6 +15,7 @@ import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
 import { noteField, renderNote } from "./tierlist/notes.js";
 import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, listFromHash, listToJson, listFromJson } from "./tierlist/share.js";
+import { tierListPng, readableText } from "./tierlist/png.js";
 
 const SAVE_DELAY = 400;	// ms after the last change
 const STATUS_TIME = 5000;	// ms a message next to "Copy link" stays
@@ -134,6 +135,7 @@ class TierListPage {
 			button("Copy link", () => this.copyLink()),
 			this.linkLength,
 			jsonMenu,
+			button("Save as PNG", () => this.savePng()),
 		]);
 	}
 
@@ -229,14 +231,17 @@ class TierListPage {
 
 	exportJson() {
 		this.flush();
-		const blob = new Blob([listToJson(this.list)], { type: "application/json" });
-		const link = el("a");
-		link.href = URL.createObjectURL(blob);
-		link.download = `${fileName(this.list.title)}.json`;
-		document.body.append(link);
-		link.click();
-		link.remove();
-		setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+		download(new Blob([listToJson(this.list)], { type: "application/json" }), `${fileName(this.list.title)}.json`);
+	}
+
+	async savePng() {
+		this.flush();
+		try {
+			download(await tierListPng(this.list, this.ds), `${fileName(this.list.title)}.png`);
+		} catch (error) {
+			console.error(error);
+			this.setStatus("The picture could not be made.");
+		}
 	}
 
 	// Saves the file's list as a new entry and opens it with its own dataset (the current one if that is not hosted)
@@ -689,12 +694,21 @@ function fileName(title) {
 	return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "tier-list";
 }
 
-// Tier label colors: background as chosen, text dark or light, whichever reads better
+// Hands a blob to the browser as a download
+function download(blob, name) {
+	const link = el("a");
+	link.href = URL.createObjectURL(blob);
+	link.download = name;
+	document.body.append(link);
+	link.click();
+	link.remove();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// Tier label colors: background as chosen, text dark or light (same choice as in the PNG)
 function paint(head, color) {
-	const n = parseInt(color.slice(1), 16);
-	const brightness = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
 	head.style.background = color;
-	head.style.color = brightness > 150 ? "#1a140e" : "#fff8e8";
+	head.style.color = readableText(color);
 }
 
 // A tier label shrinks to fit its box: text width grows linearly with the font size, so one measurement gives the size.
