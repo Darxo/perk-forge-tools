@@ -140,10 +140,12 @@ local function normalizeImagePath( _path )
 		this.notify(text);
 	}
 
-	// A message in MSU's popup, so the result shows in the game without opening log.html. _text may contain <br>
+	// A message in MSU's popup, so the result shows in the game without opening log.html. _text may contain <br>.
+	// Without MSU there is no popup: the message goes to log.html
 	function notify( _text )
 	{
-		::PerkExport.Mod.Debug.addPopupMessage(_text, ::MSU.Popup.State.Full);
+		if ("Mod" in ::PerkExport) ::PerkExport.Mod.Debug.addPopupMessage(_text, ::MSU.Popup.State.Full);
+		else ::logWarning("PerkExport: " + _text);
 	}
 
 	// Records an image for build_data.py and returns its path as the export writes it (relative to gfx/)

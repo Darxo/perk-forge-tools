@@ -27,7 +27,9 @@ Mods like Reforged and Hardened change perks and rewrite their descriptions at r
 
 # Mod Setups
 
-Perk Export needs only **Modern Hooks** and **MSU**. What a dataset contains depends on the installed mods:
+Perk Export needs only **Modern Hooks**. **MSU** is optional: it adds the keybind and the in-game popup, and Nested Tooltips and Dynamic Perks require it. Without MSU (e.g. game versions older than MSU supports) the export runs on its own, see [Producing a Dataset](#producing-a-dataset).
+
+What a dataset contains depends on the installed mods:
 
 | Setup | Perks | Perk groups and categories | Nested tooltips |
 |---|---|---|---|
@@ -46,8 +48,9 @@ A reader must handle every setup: hide what a dataset has no data for.
 
 1. Install Perk Export next to the wanted mods. For a dataset that represents one mod setup, use a clean mod profile: the main mod, its requirements and Perk Export only
 2. Start or load a campaign and press `Ctrl+Shift+P` on the world map
+	- Without MSU there is no keybind: the export runs by itself, once per game session, when the first campaign starts or loads. Its result goes to `log.html` only (no popup)
 3. The export reads every perk (`::Const.Perks.LookupMap`), every perk group and perk group category, and every tooltip the texts link to. It queries each tooltip the way the game does on hover, and repeats this for links in those tooltips until no new links appear
-4. It writes everything as records into `log.html` (see [Export Records](#export-records)) and reports the result in an in-game popup: counts, and tooltips the game failed to produce
+4. It writes everything as records into `log.html` (see [Export Records](#export-records)) and reports the result in an in-game popup (with MSU): counts, and tooltips the game failed to produce
 5. Run `build_data.py`:
 
 ```
