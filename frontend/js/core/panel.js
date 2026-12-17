@@ -1,6 +1,7 @@
 // Detail panel: a click on a perk pins it at the side of the page, until closed or another perk is clicked.
 // Its links open nested tooltips by hover, like everywhere else. Only perks open in the panel.
 import { perkDetails } from "./perkview.js";
+import { toolUrl } from "./tools.js";
 import { el } from "./dom.js";
 
 const PERK = "[data-perk], [data-perk-id]";
@@ -30,7 +31,7 @@ export function showPerk(ds, perk) {
 	close.title = "Close (Esc)";
 	close.addEventListener("click", closePanel);
 
-	panel.replaceChildren(close, perkDetails(ds, perk));
+	panel.replaceChildren(close, perkDetails(ds, perk), linkButton(ds, perk));
 	panel.hidden = false;
 	panel.scrollTop = 0;
 	document.body.classList.add("panel-open");
@@ -42,6 +43,23 @@ export function closePanel() {
 	panel.hidden = true;
 	document.body.classList.remove("panel-open");
 	markSelected(null);
+}
+
+// Copies a link that opens this perk in the Perk Browser, e.g. for Discord
+function linkButton(ds, perk) {
+	const button = el("button", "control panel-link", "Copy link to this perk");
+	button.type = "button";
+	button.addEventListener("click", async () => {
+		const url = new URL(toolUrl("browser.html", ds), location.href);
+		url.searchParams.set("perk", perk.id);
+		try {
+			await navigator.clipboard.writeText(url.href);
+			button.textContent = "Link copied";
+		} catch {
+			window.prompt("Copy this link:", url.href);	// clipboard blocked
+		}
+	});
+	return button;
 }
 
 // Highlights the cards and tiles of the pinned perk

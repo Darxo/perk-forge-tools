@@ -1,0 +1,83 @@
+// Searching and filtering perks. Shared by the Perk Browser and, later, the Tier List pool.
+// Sections and requirements come from the description structure of Reforged and Hardened, found by label text, not by colour.
+import { plainText } from "./bbcode.js";
+
+export const OUTSIDE = "outside";	// group filter: perks outside the perk trees
+export const NONE = "none";	// requirement filter: no "Requires:" line
+export const ANY = "any";	// requirement filter: any "Requires:" line
+
+const SECTIONS = ["Active", "Passive", "One-Time Effect"];
+const SECTION_LINE = /^\s*(Active|Passive|One-Time Effect):\s*$/gm;
+const REQUIRES_LINE = /^\s*Requires:\s*(.+?)\s*$/m;
+
+export class PerkIndex {
+	constructor(ds) {
+		this.ds = ds;
+		this.facts = new Map();	// perk ID -> { search, sections, requirement }
+		const requirementCount = new Map();
+		for (const perk of ds.perks) {
+			const text = plainText(perk.description);
+			const requirement = text.match(REQUIRES_LINE)?.[1] ?? null;
+			this.facts.set(perk.id, {
+				search: `${perk.name}\n${text}`.toLowerCase().replace(/\s+/g, " "),
+				sections: new Set(Array.from(text.matchAll(SECTION_LINE), m => m[1])),
+				requirement,
+			});
+			if (requirement) requirementCount.set(requirement, (requirementCount.get(requirement) ?? 0) + 1);
+		}
+
+		// Filter options. Empty when the dataset has no such data; the page then hides that filter
+		const facts = [...this.facts.values()];
+		this.sections = SECTIONS.filter(s => facts.some(f => f.sections.has(s)));
+		this.requirementOptions = requirementCount.size ? [
+			{ value: NONE, label: "Without requirement" },
+			{ value: ANY, label: "With any requirement" },
+			...[...requirementCount]
+				.sort(([a], [b]) => a.localeCompare(b))
+				.map(([value, n]) => ({ value, label: `Requires: ${value} (${n})` })),
+		] : [];
+		this.groupLabels = groupLabels(ds);
+		this.groupOptions = ds.hasPerkGroups ? [
+			...Array.from(this.groupLabels, ([value, label]) => ({ value, label })),
+			{ value: OUTSIDE, label: "Outside the perk trees" },
+		] : [];
+	}
+
+	// filter: { query, group, section, requirement }; empty values match every perk
+	matcher({ query = "", group = "", section = "", requirement = "" }) {
+		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+		return perk => {
+			const facts = this.facts.get(perk.id);
+			if (!facts) return false;
+			if (group === OUTSIDE ? this.ds.isTreePerk(perk) : group && !perk.perkGroups.includes(group)) return false;
+			if (section && !facts.sections.has(section)) return false;
+			if (!requirementMatches(facts.requirement, requirement)) return false;
+			return words.every(word => facts.search.includes(word));
+		};
+	}
+}
+
+function requirementMatches(value, wanted) {
+	if (!wanted) return true;
+	if (wanted === NONE) return value == null;
+	if (wanted === ANY) return value != null;
+	return value === wanted;
+}
+
+// Display names of the named perk groups, sorted. Groups sharing a name (Reforged's seven "Special Perks")
+// get the names of their perks added, so they can be told apart
+function groupLabels(ds) {
+	const named = ds.perkGroups.filter(g => g.name);
+	const nameCount = new Map();
+	for (const group of named) nameCount.set(group.name, (nameCount.get(group.name) ?? 0) + 1);
+
+	const labels = named.map(group => {
+		let label = group.name;
+		if (nameCount.get(group.name) > 1) {
+			const perks = group.tree.flat().map(id => ds.perkById.get(id)?.name).filter(Boolean);
+			if (perks.length) label += `: ${perks.join(", ")}`;
+		}
+		return [group.id, label];
+	});
+	return new Map(labels.sort(([, a], [, b]) => a.localeCompare(b)));
+}

@@ -60,3 +60,18 @@ main {
 	border-radius: 3px;
 	box-shadow: 0 2px 6px #000a;
 }
+
+[hidden] { display: none !important; }	/* also for elements whose class sets a display */
+
+/* Form controls on the dark page */
+.control {
+	padding: .25rem .5rem;
+	background: var(--bg);
+	color: var(--text);
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	font: inherit;
+	font-size: .95rem;
+}
+button.control { cursor: pointer; }
+.control:hover, .control:focus-visible { border-color: var(--gold); outline: none; }
