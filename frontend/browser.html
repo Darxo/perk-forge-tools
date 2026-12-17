@@ -8,19 +8,13 @@
 	<script type="module" src="js/browser.js"></script>
 </head>
 <body>
-	<header class="site-header">
+	<header class="site-header" id="site-header">
 		<a class="brand" href="index.html">⚒ Perk Forge</a>
-		<span class="dataset-label" id="dataset-label"></span>
 	</header>
 	<main id="main">
 		<p class="status">Loading…</p>
 	</main>
-	<script>
-		// Modules do not load from file://, so this plain script explains it instead
-		if (location.protocol === "file:") {
-			document.getElementById("main").innerHTML = '<pre class="error">Perk Forge must be opened through a web server, not as a file.\n'
-				+ 'Locally: python -m http.server 8000 in the frontend folder, then http://localhost:8000/browser.html</pre>';
-		}
-	</script>
+	<footer class="site-footer" id="site-footer"></footer>
+	<script src="js/filecheck.js"></script>
 </body>
 </html>

@@ -4,12 +4,29 @@ import { renderText } from "./bbcode.js";
 export function perkCard(ds, perk) {
 	const card = el("article", "perk-card parchment");
 	card.dataset.perkId = perk.id;
+	card.append(perkBody(ds, perk));
+	return card;
+}
+
+// Content of the detail panel: like a card, plus a note for perks outside the perk trees
+export function perkDetails(ds, perk) {
+	const details = el("div", "perk-details");
+	details.append(perkBody(ds, perk));
+	if (ds.hasPerkGroups && !ds.isTreePerk(perk)) {
+		details.append(el("p", "perk-note", "Not in any perk tree: mostly used by NPCs, or granted by other perks or events."));
+	}
+	return details;
+}
+
+// Icon, name, description, perk groups
+function perkBody(ds, perk) {
+	const content = document.createDocumentFragment();
 	const head = el("header", "perk-card-head");
 	head.append(image(ds, perk.icon, "", "perk-icon"), el("h2", "perk-name", perk.name));
-	card.append(head, el("div", "perk-desc", renderText(perk.description, ds)));
+	content.append(head, el("div", "perk-desc", renderText(perk.description, ds)));
 	const groups = groupList(ds, perk);
-	if (groups) card.append(groups);
-	return card;
+	if (groups) content.append(groups);
+	return content;
 }
 
 // Icon-only tile: hover shows the perk tooltip (tier list, perk trees)
