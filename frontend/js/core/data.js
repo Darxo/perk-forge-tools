@@ -41,12 +41,13 @@ export class Dataset {
 		this.perkById = new Map(this.perks.map(p => [p.id, p]));
 		this.groupById = new Map(this.perkGroups.map(g => [g.id, g]));
 		this.hasPerkGroups = this.perkGroups.length > 0;	// false for Vanilla and Legends
-		this.gfxRoot = `${DATA_ROOT}${encodeURIComponent(entry.id)}/gfx/`;
+		this.images = raw.images ?? {};	// in-game path -> file in the shared image pool
 	}
 
-	// Image path relative to gfx/ -> URL
+	// In-game image path (relative to gfx/) -> URL in the shared image pool; null if the image was not exported
 	gfx(path) {
-		return path ? this.gfxRoot + path : null;
+		const file = path ? this.images[path] : null;
+		return file ? `${DATA_ROOT}gfx/${file}` : null;
 	}
 
 	groupsOf(perk) {

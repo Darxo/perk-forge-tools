@@ -1,10 +1,11 @@
 """Build a Perk Forge dataset from a Perk Export run in Battle Brothers' log.html.
 
 Takes the last export in the log, checks that it is complete, writes perks.json,
-copies every image it references out of the game's data folder, and registers
+stores every image it references in the website's shared image pool, and registers
 the dataset in the website's datasets.json. See EXPORT_FORMAT.md.
 """
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -27,10 +28,14 @@ FAMILIES = [
 ]
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
+# Shared image pool: <site>/gfx/<first 2 hash chars>/<hash><ext>, one file per distinct content, shared by all datasets
+POOL_DIR = "gfx"
+HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
+
 # Fixed key order in the output, so a re-export only changes lines whose values changed (clean git diffs).
 # Squirrel tables have no stable key order. Listed keys come first, in this order; all others follow alphabetically,
-# which also sorts the tooltips by key
-KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods",
+# which also sorts the tooltips and images by key
+KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods", "images",
              "id", "type", "name", "family", "version", "label", "icon", "image", "text", "description",
              "perkGroups", "perkId", "perkGroupId", "contentType", "error", "tree", "entries", "children", "script"]
 KEY_RANK = {key: i for i, key in enumerate(KEY_ORDER)}
@@ -43,6 +48,10 @@ def canonical(value):
     if isinstance(value, list):
         return [canonical(v) for v in value]
     return value
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def read_records(log_path):
@@ -95,6 +104,46 @@ class GameFiles:
         archive, name = hits[-1]
         note = f"from {archive}, overrides {[a for a, _ in hits[:-1]]}" if len(hits) > 1 else None
         return self.archives[archive].read(name), note
+
+
+def store_image(site, image_path, content):
+    """Stores the image in the pool under its content hash. Returns its pool file name and whether it is new."""
+    digest = hashlib.sha256(content).hexdigest()[:HASH_LENGTH]
+    pool_file = f"{digest[:2]}/{digest}{Path(image_path).suffix.lower() or '.png'}"
+    target = site / POOL_DIR / pool_file
+    if target.is_file():
+        return pool_file, False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    return pool_file, True
+
+
+def prune_pool(site, index):
+    """Deletes pool files that no dataset in datasets.json references. Returns the number deleted, or None if skipped."""
+    referenced = set()
+    for entry in index["datasets"]:
+        perks_path = site / entry["id"] / "perks.json"
+        try:
+            images = json.loads(perks_path.read_text(encoding="utf-8")).get("images")
+        except (OSError, ValueError) as error:
+            print(f"WARNING: image pool not cleaned up, cannot read {perks_path}: {error}")
+            return None
+        if images is None:
+            print(f"WARNING: dataset {entry['id']} has no image table (old layout): build it again")
+        referenced.update((images or {}).values())
+
+    pool = site / POOL_DIR
+    if not pool.is_dir():
+        return 0
+    deleted = 0
+    for file in pool.glob("*/*"):
+        if file.is_file() and f"{file.parent.name}/{file.name}" not in referenced:
+            file.unlink()
+            deleted += 1
+    for folder in pool.iterdir():
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    return deleted
 
 
 def version_key(version):
@@ -162,7 +211,7 @@ def register_dataset(site, dataset, generated):
         "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in families],
         "datasets": datasets,
     }
-    index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    write_json(index_path, index)
     return index
 
 
@@ -201,22 +250,24 @@ def main():
         tooltip["description"] = "\n\n".join(
             e["text"] for e in entries if e.get("type") == "description" and e.get("text"))
 
-    # Build into <id>.tmp first: an existing dataset is only replaced once the new one is complete
+    # Images go straight into the shared pool: content-addressed, so writing them is safe even if the build fails later
     args.site.mkdir(parents=True, exist_ok=True)
-    staging = args.site / (dataset["id"] + ".tmp")
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir()
-
     game = GameFiles(args.data)
+    images = {}
+    new_images = 0
     for image in sorted(end["images"]):
         content, note = game.read("gfx/" + image)
         if note:
             print(f"{image}: {note}")
         if content is not None:
-            target = staging / "gfx" / image
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
+            images[image], is_new = store_image(args.site, image, content)
+            new_images += is_new
+
+    # Build into <id>.tmp first: an existing dataset is only replaced once the new one is complete
+    staging = args.site / (dataset["id"] + ".tmp")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir()
 
     generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
     output = {
@@ -225,31 +276,36 @@ def main():
         "gameVersion": game_version,
         "dataset": {k: dataset[k] for k in ("id", "family", "version", "label")},
         "mods": mods,
+        "images": images,
         "perks": perks,
         "perkGroups": groups,
         "tooltips": tooltips,
     }
-    (staging / "perks.json").write_text(json.dumps(canonical(output), indent=1, ensure_ascii=False) + "\n",
-                                        encoding="utf-8", newline="\n")
+    write_json(staging / "perks.json", canonical(output))
 
     target_dir = args.site / dataset["id"]
     if target_dir.exists():
-        shutil.rmtree(target_dir)
+        shutil.rmtree(target_dir)  # also removes the gfx/ folder of the old per-dataset layout
     staging.rename(target_dir)
     index = register_dataset(args.site, dataset, generated)
+    pruned = prune_pool(args.site, index)
 
     errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}
     linked = set(LINK.findall(json.dumps([perks, groups, list(tooltips.values())], ensure_ascii=False)))
     missing = sorted(linked - tooltips.keys())
     print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
-    print(f"{len(perks)} perks, {len(groups)} perk groups, {len(tooltips)} tooltips, {len(end['images'])} images")
+    print(f"{len(perks)} perks, {len(groups)} perk groups, {len(tooltips)} tooltips, "
+          f"{len(images)} of {len(end['images'])} images found, {new_images} new in the pool")
     print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families")
+    if pruned:
+        print(f"image pool: {pruned} unused files deleted")
     if end.get("truncated"):
         print("WARNING: tooltip limit reached, some links were not followed")
     for key, error in errors.items():
         print(f"tooltip error {key}: {error}")
     if missing:
         print(f"WARNING: {len(missing)} linked tooltips were not exported, e.g. {', '.join(missing[:3])}")
+
 
 if __name__ == "__main__":
     main()

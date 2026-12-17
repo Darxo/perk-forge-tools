@@ -164,7 +164,8 @@ function image(ds, path, alt, className) {
 	const img = el("img", className);
 	img.alt = alt;
 	img.decoding = "async";
-	if (path) img.src = ds.gfx(path);
+	const src = ds.gfx(path);
+	if (src) img.src = src;
 	return img;
 }
 

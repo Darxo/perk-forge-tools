@@ -111,7 +111,8 @@ function imageNode({ tag, key, path }, ds) {
 	const img = document.createElement("img");
 	img.className = "inline-img";
 	img.alt = "";
-	img.src = ds.gfx(path.trim().replace(/^gfx\//, ""));	// [img] paths carry the gfx/ prefix
+	const src = ds.gfx(path.trim().replace(/^gfx\//, ""));	// [img] paths carry the gfx/ prefix
+	if (src) img.src = src;
 	if (tag === "imgtooltip" && key && ds.hasTooltip(key)) {
 		img.classList.add("tt-link");
 		img.dataset.tt = key;
