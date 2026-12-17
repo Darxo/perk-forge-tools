@@ -17,7 +17,7 @@ from pathlib import Path
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 # Top-level entries of the site that belong to the site repo, not to the frontend: never deleted
-KEEP = {"data", ".git", ".gitattributes", ".gitignore", ".nojekyll", "README.md", "LICENSE", "CNAME"}
+KEEP = {"data", ".git", ".gitattributes", ".gitignore", ".nojekyll", "README.md", "LICENSE", "LICENSE.md", "CNAME"}
 # Top-level entries of the frontend that are not deployed
 SKIP = {"data"}
 
