@@ -34,9 +34,29 @@ export async function startPage({ tool = null, title = null, render }) {
 			main.prepend(el("p", "notice", `Dataset "${requested}" is not available. Showing ${ds.entry.label} instead.`));
 		}
 	} catch (error) {
-		console.error(error);
-		main.replaceChildren(el("pre", "error", error.message ?? String(error)));
+		showError(main, error);
 	}
+}
+
+// Pages that show several datasets (Compare). render({ index, main, fallbackId }) loads its datasets, sets up the tooltips
+// and returns the dataset the navigation links carry; fallbackId is the dataset the other pages would show.
+// No dataset switcher, no detail panel, and the "last used" dataset stays untouched
+export async function startMultiPage({ tool, title, render }) {
+	const main = document.getElementById("main");
+	try {
+		const index = await loadIndex();
+		const navDs = await render({ index, main, fallbackId: pickDatasetId(index, readLastDataset()) });
+		document.title = `${title} – Perk Forge`;
+		fillHeader(document.getElementById("site-header"), index, navDs, tool, { datasetControls: false });
+		fillFooter(document.getElementById("site-footer"));
+	} catch (error) {
+		showError(main, error);
+	}
+}
+
+function showError(main, error) {
+	console.error(error);
+	main.replaceChildren(el("pre", "error", error.message ?? String(error)));
 }
 
 // Storage may be disabled (private modes, settings): then every visit starts with the default

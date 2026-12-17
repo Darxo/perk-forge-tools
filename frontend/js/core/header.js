@@ -8,7 +8,8 @@ const MAIN_MODS = ["mod_hardened", "mod_reforged", "mod_legends"];
 // The base game and its DLCs, which Modern Hooks registers like mods: "vanilla" and one "dlc_*" entry per owned DLC
 const isOfficial = mod => mod.id === "vanilla" || mod.id.startsWith("dlc_");
 
-export function fillHeader(header, index, ds, currentTool) {
+// datasetControls: false leaves out the dataset switcher and the mod list, for pages that choose their datasets themselves (Compare)
+export function fillHeader(header, index, ds, currentTool, { datasetControls = true } = {}) {
 	const brand = el("a", "brand", "⚒ Perk Forge");
 	brand.href = toolUrl("index.html", ds);
 
@@ -25,26 +26,28 @@ export function fillHeader(header, index, ds, currentTool) {
 		}
 	}
 
-	header.replaceChildren(brand, nav, datasetSwitcher(index, ds), modList(ds));
+	header.replaceChildren(brand, nav);
+	if (datasetControls) header.append(datasetSwitcher(index, ds.entry, switchDataset), modList(ds));
 }
 
-function datasetSwitcher(index, ds) {
+// Family and version dropdowns for one dataset entry; onChoose(id) runs with the chosen dataset
+export function datasetSwitcher(index, entry, onChoose) {
 	const family = el("select");
 	family.setAttribute("aria-label", "Mod");
-	for (const f of index.families) family.append(new Option(f.label, f.id, false, f.id === ds.entry.family));
+	for (const f of index.families) family.append(new Option(f.label, f.id, false, f.id === entry.family));
 
 	const version = el("select");
 	version.setAttribute("aria-label", "Version");
-	for (const d of index.datasets.filter(d => d.family === ds.entry.family)) {
-		version.append(new Option(d.version, d.id, false, d.id === ds.entry.id));
+	for (const d of index.datasets.filter(d => d.family === entry.family)) {
+		version.append(new Option(d.version, d.id, false, d.id === entry.id));
 	}
 
 	// datasets.json lists the newest version of each family first
 	family.addEventListener("change", () => {
 		const newest = index.datasets.find(d => d.family === family.value);
-		if (newest) switchDataset(newest.id);
+		if (newest) onChoose(newest.id);
 	});
-	version.addEventListener("change", () => switchDataset(version.value));
+	version.addEventListener("change", () => onChoose(version.value));
 
 	return el("div", "dataset-switcher", [family, version]);
 }
@@ -57,8 +60,9 @@ function switchDataset(id) {
 	location.assign(url);
 }
 
-// "Game 1.5.2.3 · 5 DLCs · 13 mods"; the popup lists the base game and its DLCs apart from the mods
-function modList(ds) {
+// "Game 1.5.2.3 · 5 DLCs · 13 mods"; the popup lists the base game and its DLCs apart from the mods.
+// Also in the column heads of Compare
+export function modList(ds) {
 	const vanilla = ds.mods.find(m => m.id === "vanilla");
 	const dlcs = ds.mods.filter(m => m.id.startsWith("dlc_"));
 	const mods = [
