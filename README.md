@@ -1,6 +1,6 @@
 # Perk Forge Tools
 
-Tools behind **Battle Brothers Perk Forge**, a website about the perks of [Battle Brothers](https://store.steampowered.com/app/365360/Battle_Brothers/). It shows perks exactly as they are in a given mod setup (e.g. Vanilla, Legends or Reforged), with their full in-game descriptions and nested tooltips.
+Tools behind **Battle Brothers Perk Forge**, a website about the perks of [Battle Brothers](https://store.steampowered.com/app/365360/Battle_Brothers/). It shows perks exactly as they are in a given mod setup (e.g. Vanilla, Reforged or Hardened), with their full in-game descriptions and nested tooltips.
 
 You can find the site here: https://darxo.github.io/perk-forge/
 
@@ -26,10 +26,11 @@ Tools:
 	- Share link: the whole list, compressed into the link (no server involved). A list of all Reforged perks with a few notes takes about 550 characters; Discord allows 2,000 per message
 	- JSON file: export and import, readable, with full perk IDs
 	- PNG image: the list as a picture, for posting
+- **Compare**: 2 or 3 datasets side by side, e.g. two versions of a mod, or Vanilla, Reforged and Hardened. One row per perk, filtered by status (missing, different, equal). Differences are highlighted in the cards and in their nested tooltips; a summary lists them as text, step by step from column to column
 
-Planned: Version Diff (2 or 3 datasets side by side, also across mods), Build Planner.
+Planned: Build Planner.
 
-Every tool has a dataset switcher: one dataset is one mod setup at one version, e.g. Hardened 1.27.1 or Reforged 0.9.3.
+Every tool has a dataset switcher (Compare one per column): one dataset is one mod setup at one version, e.g. Hardened 1.27.1 or Reforged 0.9.3.
 
 ### Privacy
 
@@ -55,7 +56,16 @@ From a game export to the website on your own computer, in three steps. You need
 
 The mod **Perk Export** writes every perk, perk group and linked tooltip of the running game into its log.
 
-Requirements: [Modern Hooks](https://www.nexusmods.com/battlebrothers/mods/685). [MSU](https://github.com/MSUTeam/MSU) is optional but recommended: it adds the hotkey and the in-game popup. Works with any mod setup. Perk groups and nested tooltips are included when Dynamic Perks and Nested Tooltips are installed (as with Reforged and Hardened).
+Requirements:
+
+- [Modern Hooks](https://www.nexusmods.com/battlebrothers/mods/685)
+- [MSU](https://github.com/MSUTeam/MSU): optional; adds the hotkey and the in-game popup
+
+Supported mod setups:
+
+- Any mod setup: every perk with its description
+- With Dynamic Perks and Nested Tooltips (e.g. Reforged, Hardened): also perk groups and nested tooltips
+- Base Legends: also its perk trees, exported as perk groups; Legends has no nested tooltips (see [EXPORT_FORMAT.md](EXPORT_FORMAT.md#legends))
 
 1. Install the mod:
 - Either copy the contents of `mod_perk_export/` (the folders `scripts/` and `mod_perk_export/`, not the outer folder) into the game's `data` folder.
@@ -137,10 +147,9 @@ python tools/deploy_frontend.py --site "<site folder>" [--dry-run] [--force]
 
 ## Releases
 
-Tags `v<version>` follow the mod's version; mod and data builder share it. Each release contains:
+Releases are tagged with their own version (e.g. `0.4.0`); the mod has its own version, which changes only when the mod does. A release has no files of its own: its "Source code" archive contains the mod, the data builder, the deploy script and the website source, without data. Use the mod and the data builder of the same release.
 
-- `mod_perk_export_<version>.zip`: the mod, ready for the game's `data` folder
-- Source code (added by GitHub): the data builder, the deploy script and the website source, without data. Use the builder of the same release as the mod
+The website at <https://darxo.github.io/perk-forge/> is deployed from this repository between releases, so it may be newer than the latest release.
 
 ## License
 
