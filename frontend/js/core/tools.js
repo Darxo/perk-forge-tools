@@ -6,8 +6,8 @@ export const TOOLS = [
 		blurb: "Rank perks into tiers and share your list" },
 	{ id: "planner", label: "Build Planner", href: "planner.html", ready: false,
 		blurb: "Plan a brother's perk groups and perks" },
-	{ id: "diff", label: "Version Diff", href: "diff.html", ready: false,
-		blurb: "Compare perks across versions and mods, side by side" },
+	{ id: "compare", label: "Compare", href: "compare.html", ready: true,
+		blurb: "Perks of different versions and mods, side by side" },
 ];
 
 // Links keep the chosen dataset, so switching tools does not switch data

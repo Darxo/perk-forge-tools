@@ -1,0 +1,52 @@
+/* pages/compare.css: Compare */
+
+.compare-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin: .75rem 0 .5rem;
+}
+.compare-count { margin: 0 0 1rem; color: var(--text-dim); font-size: .9rem; }
+
+/* One column per dataset, the same widths in the heads and in every row; fewer columns stay centred */
+.compare-heads, .compare-row {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 28rem));
+	justify-content: center;
+	gap: 1rem;
+}
+.compare-heads {	/* stays visible while scrolling */
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	margin-bottom: 1rem;
+	padding: .5rem 0;
+	background: var(--bg);
+	border-bottom: 1px solid var(--line);
+}
+.compare-head { display: flex; align-items: center; gap: .75rem; }
+.compare-head .mods-menu { flex: 1; min-width: 0; }	/* takes the room left; its text shortens instead of wrapping the head */
+.compare-head .mods-menu > summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.compare-remove { padding: 0 .45rem; line-height: 1.4; }
+
+.compare-row { margin-bottom: 1rem; }
+.compare-cell > .perk-card { height: 100%; }	/* the cards of a row end at the same line */
+.compare-missing {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 6rem;
+	border: 1px dashed var(--line);
+	border-radius: 3px;
+	color: var(--text-dim);
+	font-style: italic;
+}
+
+.compare-only { margin-top: 2rem; }
+.compare-only > summary {
+	margin-bottom: 1rem;
+	color: var(--text-dim);
+	font-size: 1.1rem;
+	cursor: pointer;
+}
