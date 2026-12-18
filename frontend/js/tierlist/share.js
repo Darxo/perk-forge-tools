@@ -5,13 +5,13 @@
 // add a new version, never change v1.
 import { PRESETS, normalizeList } from "./model.js";
 import { datasetUrl } from "../core/tools.js";
+import { REF } from "./notes.js";
 
 export const DISCORD_LIMIT = 2000;	// characters per Discord message
 const PREFIX = "v1.";
 const JSON_FORMAT = "perk-forge-tier-list";
 const DAMAGED = "This tier list link is damaged. Was it cut off when copied?";
-const REF = /\[@([^\]\s]+)\]/g;	// perk reference in a note, as the list stores it
-const NUMBER_REF = /\[#(\d+)\]/g;	// the same in a link: the perk's number
+const NUMBER_REF = /\[#(\d+)\]/g;	// a perk reference (REF) in a link: the perk's number
 
 export class ShareError extends Error {}
 
