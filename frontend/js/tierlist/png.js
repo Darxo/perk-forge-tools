@@ -8,7 +8,7 @@ const SCALE = 2;
 const MAX_SIZE = 30000;	// device px per side; browsers refuse larger canvases, so tall lists get a lower scale
 const PAD = 24;
 const LABEL_WIDTH = 96;
-const LABEL_MAX = 26;	// px, tier label font size, shrinking down to LABEL_MIN like on the page
+export const LABEL_MAX = 26;	// px, tier label font size, shrinking down to LABEL_MIN; the page's labels use it too
 const LABEL_MIN = 11;
 const ICON = 48;
 const ICON_GAP = 4;
@@ -141,17 +141,21 @@ export function readableText(color) {
 	return brightness > 150 ? "#1a140e" : "#fff8e8";
 }
 
-// Tier label, centered, shrunk to fit its box (text width grows linearly with the font size); clipped below LABEL_MIN
+// Font size of a tier label whose text is `width` px wide at LABEL_MAX, in a box `room` px wide. Text width grows
+// linearly with the font size, so one measurement gives the size; never below LABEL_MIN (unreadable). Page and PNG
+export function labelSize(width, room) {
+	return width > room ? Math.max(LABEL_MIN, Math.floor((LABEL_MAX * room) / width)) : LABEL_MAX;
+}
+
+// Tier label, centered, shrunk to fit its box; clipped below LABEL_MIN
 function drawLabel(ctx, tier, top, height, family) {
 	if (!tier.label) return;
-	const room = LABEL_WIDTH - 8;
 	ctx.save();
 	ctx.beginPath();
 	ctx.rect(PAD, top, LABEL_WIDTH, height);
 	ctx.clip();
 	ctx.font = `bold ${LABEL_MAX}px ${family}`;
-	const width = ctx.measureText(tier.label).width;
-	const size = width > room ? Math.max(LABEL_MIN, Math.floor((LABEL_MAX * room) / width)) : LABEL_MAX;
+	const size = labelSize(ctx.measureText(tier.label).width, LABEL_WIDTH - 8);
 	ctx.font = `bold ${size}px ${family}`;
 	ctx.fillStyle = readableText(tier.color);
 	ctx.textAlign = "center";
