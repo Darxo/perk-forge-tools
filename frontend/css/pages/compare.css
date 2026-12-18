@@ -7,7 +7,8 @@
 	gap: .5rem;
 	margin: .75rem 0 .5rem;
 }
-.compare-toggle { display: flex; align-items: center; gap: .35rem; color: var(--text-dim); cursor: pointer; }	/* status filters and highlight toggle */
+.compare-toolbar + .compare-toolbar { margin-top: 0; }	/* the switches, in a row of their own */
+.compare-toggle { display: flex; align-items: center; gap: .35rem; color: var(--text-dim); cursor: pointer; }	/* status filters and switches */
 
 /* One column per dataset, the same widths in the heads and in every row; fewer columns stay centred */
 .compare-heads, .compare-row {
@@ -58,3 +59,26 @@ body.highlight-diff .perk-groups .diff { padding: 0 .25rem; }
 
 .tt-missing { display: none; }	/* "Not in …" at the top of a new tooltip: part of the highlights */
 body.highlight-diff .tt-missing { display: block; margin-bottom: .35rem; padding: 0 .3rem; background: var(--diff-tint); border-radius: 2px; font-size: .85rem; font-style: italic; }
+
+/* Summary (summary.js): a strip across the row below its cards, shown while "Show summary" is on.
+   One track per step between neighbouring columns (--steps); each step spans the tracks between its two cards.
+   Site text rather than game text: no game colours, removed words struck through, new words tinted */
+.compare-summary { display: none; }
+body.show-summary .compare-summary {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+	gap: .35rem 1rem;
+	padding: .5rem 1rem;
+	font-size: .9rem;
+}
+.summary-missing, .summary-note { color: var(--ink-dim); font-style: italic; }
+.summary-missing { grid-column: 1 / -1; margin: 0; }
+.summary-step + .summary-step { padding-left: 1rem; border-left: 1px solid var(--parchment-edge); }	/* two steps side by side */
+.summary-step-title { margin: 0 0 .2rem; font-size: .95rem; }
+.summary-lines { margin: 0; padding-left: 1.2rem; }
+.summary-removed { color: var(--ink-dim); }
+.summary-added { background: var(--diff-tint); border-radius: 2px; text-decoration: none; }
+.summary-tooltips { margin-top: .35rem; }
+.summary-tooltips > summary { color: var(--ink-dim); cursor: pointer; }
+.summary-path { margin-top: .35rem; font-weight: bold; }

@@ -11,9 +11,11 @@ import { searchInput } from "./core/controls.js";
 import { el } from "./core/dom.js";
 import { Comparison } from "./compare/differ.js";
 import { highlightCards, highlightTooltip } from "./compare/highlight.js";
+import { summaryStrip } from "./compare/summary.js";
 
 const MAX_COLUMNS = 3;
 const HIGHLIGHT_KEY = "perkforge.compare.highlight";
+const SUMMARY_KEY = "perkforge.compare.summary";
 
 // Row status, the first that applies: a dataset lacks the perk; the present perks differ; all equal.
 // checked: the default of its checkbox; not remembered, every visit starts with it
@@ -62,7 +64,8 @@ startMultiPage({
 			el("h1", "page-title", "Compare"),
 			el("p", "page-intro", "Perks of different versions and mods side by side, chosen by status: missing from a dataset, "
 				+ "different (including the nested tooltips of skills), or equal. "
-				+ "A highlighted skill leads to a tooltip that differs, or to one that differs further down."),
+				+ "A highlighted skill leads to a tooltip that differs, or to one that differs further down. "
+				+ "The summary lists the changes as text, step by step from column to column."),
 			...unknown.map(id => el("p", "notice", `Dataset "${id}" is not available.`)),
 		);
 
@@ -128,9 +131,13 @@ startMultiPage({
 			query = value;
 			update();
 		});
-		const toolbar = el("div", "compare-toolbar", [search, ...Array.from(filters.values(), f => f.element), highlightToggle()]);
+		const toolbar = el("div", "compare-toolbar", [search, ...Array.from(filters.values(), f => f.element)]);
 		if (ids.length < MAX_COLUMNS) toolbar.append(addColumn(index, ids));
-		main.append(toolbar, view);
+		const switches = el("div", "compare-toolbar", [
+			bodyToggle("Highlight differences", "highlight-diff", HIGHLIGHT_KEY, true),
+			bodyToggle("Show summary", "show-summary", SUMMARY_KEY, false),
+		]);
+		main.append(toolbar, switches, view);
 		update();
 		if (linked) showLinked(linked, outsideSection);
 		return datasets[datasets.length === MAX_COLUMNS ? 1 : 0];
@@ -215,32 +222,34 @@ function statusFilter({ label, checked }) {
 	return { box, text, label, element: el("label", "compare-toggle", [box, text]) };
 }
 
-// "Highlight differences": the marks are always there; the toggle only switches their tint (on <body>, which holds the tooltips too)
-function highlightToggle() {
+// A switch for the whole page, remembered: a class on <body> (which holds the tooltips too) that compare.css reacts to.
+// "Highlight differences" only tints marks that are always there; "Show summary" shows strips that are always built
+function bodyToggle(label, className, key, fallback) {
 	const box = el("input");
 	box.type = "checkbox";
-	box.checked = readHighlight();
-	const apply = () => document.body.classList.toggle("highlight-diff", box.checked);
+	box.checked = readSwitch(key, fallback);
+	const apply = () => document.body.classList.toggle(className, box.checked);
 	box.addEventListener("change", () => {
 		apply();
-		saveHighlight(box.checked);
+		saveSwitch(key, box.checked);
 	});
 	apply();
-	return el("label", "compare-toggle", [box, "Highlight differences"]);
+	return el("label", "compare-toggle", [box, label]);
 }
 
-// On unless switched off; storage may be disabled (private modes, settings)
-function readHighlight() {
+// The fallback unless switched; storage may be disabled (private modes, settings)
+function readSwitch(key, fallback) {
 	try {
-		return localStorage.getItem(HIGHLIGHT_KEY) !== "0";
+		const value = localStorage.getItem(key);
+		return value === null ? fallback : value === "1";
 	} catch {
-		return true;
+		return fallback;
 	}
 }
 
-function saveHighlight(on) {
+function saveSwitch(key, on) {
 	try {
-		localStorage.setItem(HIGHLIGHT_KEY, on ? "1" : "0");
+		localStorage.setItem(key, on ? "1" : "0");
 	} catch {
 		// not remembered; the next visit starts with the default
 	}
@@ -253,7 +262,8 @@ function isOutside(datasets, perks) {
 }
 
 // One cell per column: the perk's card, or a placeholder where the dataset lacks the perk.
-// Rows with 2 or more cards are marked (highlight.js) and remember their columns for the tooltip trail
+// Rows with 2 or more cards are marked (highlight.js), remember their columns for the tooltip trail,
+// and get a summary strip below the cards if their perks differ (summary.js)
 function perkRow(datasets, entry, comparison) {
 	const row = el("div", "compare-row");
 	const cards = [];
@@ -273,6 +283,8 @@ function perkRow(datasets, entry, comparison) {
 	if (cards.length > 1) {
 		row.dataset.columns = cards.map(c => c.column).join(",");
 		highlightCards(comparison, cards);
+		const summary = comparison.summary(entry.perks);
+		if (summary) row.append(summaryStrip(summary, datasets));
 	}
 	return row;
 }
