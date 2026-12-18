@@ -7,8 +7,7 @@
 	gap: .5rem;
 	margin: .75rem 0 .5rem;
 }
-.compare-toggle { display: flex; align-items: center; gap: .35rem; color: var(--text-dim); cursor: pointer; }
-.compare-count { margin: 0 0 1rem; color: var(--text-dim); font-size: .9rem; }
+.compare-toggle { display: flex; align-items: center; gap: .35rem; color: var(--text-dim); cursor: pointer; }	/* status filters and highlight toggle */
 
 /* One column per dataset, the same widths in the heads and in every row; fewer columns stay centred */
 .compare-heads, .compare-row {
@@ -44,8 +43,8 @@
 	font-style: italic;
 }
 
-.compare-only { margin-top: 2rem; }
-.compare-only > summary {
+.compare-outside { margin-top: 2rem; }
+.compare-outside > summary {
 	margin-bottom: 1rem;
 	color: var(--text-dim);
 	font-size: 1.1rem;

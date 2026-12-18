@@ -1,4 +1,4 @@
-// Compare: 2 or 3 datasets side by side, one row per perk that is not the same in all of them (FRONTEND_PLAN.md, "Compare").
+// Compare: 2 or 3 datasets side by side, one row per perk, filtered by status: missing, different or equal (FRONTEND_PLAN.md, "Compare").
 // ?ds=<id>,<id>[,<id>] in column order. A single ID (navigation links carry the current dataset) builds the default columns:
 // the next older version of its family, the dataset, the newest version of its family. &perk=<id> scrolls to that perk.
 import { startMultiPage } from "./core/page.js";
@@ -14,6 +14,14 @@ import { highlightCards, highlightTooltip } from "./compare/highlight.js";
 
 const MAX_COLUMNS = 3;
 const HIGHLIGHT_KEY = "perkforge.compare.highlight";
+
+// Row status, the first that applies: a dataset lacks the perk; the present perks differ; all equal.
+// checked: the default of its checkbox; not remembered, every visit starts with it
+const STATUSES = [
+	{ id: "missing", label: "Missing", checked: true },
+	{ id: "different", label: "Different", checked: true },
+	{ id: "equal", label: "Equal", checked: false },
+];
 
 startMultiPage({
 	tool: "compare",
@@ -52,8 +60,8 @@ startMultiPage({
 
 		main.replaceChildren(
 			el("h1", "page-title", "Compare"),
-			el("p", "page-intro", "Perks of different versions and mods side by side. "
-				+ "Perks that are the same in every chosen dataset, including their nested tooltips, are left out. "
+			el("p", "page-intro", "Perks of different versions and mods side by side, chosen by status: missing from a dataset, "
+				+ "different (including the nested tooltips of skills), or equal. "
 				+ "A highlighted skill leads to a tooltip that differs, or to one that differs further down."),
 			...unknown.map(id => el("p", "notice", `Dataset "${id}" is not available.`)),
 		);
@@ -64,49 +72,67 @@ startMultiPage({
 			return datasets[0];
 		}
 
-		const compared = [];	// in 2 or more of the datasets, and not the same in all of them
-		const single = [];	// in only one of the datasets
-		let same = 0;
-		for (const entry of comparison.perkRows()) {
-			const present = entry.perks.filter(Boolean).length;
-			if (present > 1 && !entry.differs) {
-				same++;
-				continue;
-			}
-			(present > 1 ? compared : single).push({ ...entry, row: perkRow(datasets, entry, comparison) });
-		}
+		// One list, sorted by the name in the leftmost column that has the perk (names may differ between datasets).
+		// Rows are built when first shown: equal perks, hidden by default, cost nothing until asked for
+		const entries = comparison.perkRows().map(entry => ({
+			...entry,
+			status: entry.perks.includes(null) ? "missing" : entry.differs ? "different" : "equal",
+			outside: isOutside(datasets, entry.perks),
+			name: entry.perks.find(Boolean).name,
+			row: null,
+		}));
+		entries.sort((a, b) => a.name.localeCompare(b.name));
 
-		const singleSummary = el("summary");
-		const singleSection = el("details", "compare-only", [singleSummary, ...single.map(e => e.row)]);
+		const list = el("div", "compare-list");
+		const outsideList = el("div", "compare-list");
+		const outsideSummary = el("summary");
+		const outsideSection = el("details", "compare-outside", [outsideSummary, outsideList]);
 		const empty = el("p", "status");
-		const count = el("p", "compare-count");
-		view.append(empty, ...compared.map(e => e.row), singleSection);
+		view.append(empty, list, outsideSection);
 
-		// A row matches if the perk matches in any of its datasets
+		const filters = new Map(STATUSES.map(status => [status.id, statusFilter(status)]));
+		const linked = entries.find(e => e.id === new URLSearchParams(location.search).get("perk"));
+		if (linked) filters.get(linked.status).box.checked = true;	// a linked perk always shows
+
+		// A row matches the search if the perk matches in any of its datasets; the counts are of the matching rows
 		const perkIndexes = datasets.map(ds => new PerkIndex(ds));
-		const update = query => {
+		let query = "";
+		const update = () => {
 			const matchers = perkIndexes.map(perkIndex => perkIndex.matcher({ query }));
-			const show = entries => entries.filter(entry => {
-				entry.row.hidden = !entry.perks.some((perk, i) => perk && matchers[i](perk));
-				return !entry.row.hidden;
-			}).length;
-			const shown = show(compared);
-			const shownSingle = show(single);
-			const searching = Boolean(query.trim());
-			count.textContent = searching
-				? `${shown} of ${compared.length} differing perks match`
-				: `${compared.length} perks differ; ${same} are the same in every dataset and left out`;
-			singleSection.hidden = shownSingle === 0;
-			singleSummary.textContent = `Only in one of these datasets (${shownSingle})`;
-			empty.hidden = shown + shownSingle > 0;
-			empty.textContent = searching ? "No perk matches." : "These datasets have no differences.";
-		};
+			const counts = { missing: 0, different: 0, equal: 0 };
+			const shown = [];
+			for (const entry of entries) {
+				if (!entry.perks.some((perk, i) => perk && matchers[i](perk))) continue;
+				counts[entry.status]++;
+				if (filters.get(entry.status).box.checked) shown.push(entry);
+			}
+			for (const [id, filter] of filters) filter.text.data = `${filter.label} (${counts[id]})`;
 
-		const toolbar = el("div", "compare-toolbar", [searchInput("Search names and descriptions", "", update), highlightToggle()]);
+			const rows = part => part.map(entry => entry.row ??= perkRow(datasets, entry, comparison));
+			list.replaceChildren(...rows(shown.filter(entry => !entry.outside)));
+			outsideList.replaceChildren(...rows(shown.filter(entry => entry.outside)));
+
+			const inside = list.childElementCount;
+			const outside = outsideList.childElementCount;
+			outsideSection.hidden = outside === 0;
+			outsideSummary.textContent = `Perks outside the perk trees (${outside}): mostly NPC-only, some granted by other perks or events`;
+			if (inside === 0 && outside > 0) outsideSection.open = true;	// the only matches: show them
+			empty.hidden = inside + outside > 0;
+			if (query.trim()) empty.textContent = "No perk matches.";
+			else if (counts.missing + counts.different === 0) empty.textContent = "These datasets have no differences.";
+			else empty.textContent = "No perk has a checked status.";
+		};
+		for (const filter of filters.values()) filter.box.addEventListener("change", update);
+
+		const search = searchInput("Search names and descriptions", "", value => {
+			query = value;
+			update();
+		});
+		const toolbar = el("div", "compare-toolbar", [search, ...Array.from(filters.values(), f => f.element), highlightToggle()]);
 		if (ids.length < MAX_COLUMNS) toolbar.append(addColumn(index, ids));
-		main.append(toolbar, count, view);
-		update("");
-		openLinkedPerk([...compared, ...single], singleSection);
+		main.append(toolbar, view);
+		update();
+		if (linked) showLinked(linked, outsideSection);
 		return datasets[datasets.length === MAX_COLUMNS ? 1 : 0];
 	},
 });
@@ -180,6 +206,15 @@ function addColumn(index, ids) {
 	return select;
 }
 
+// Checkbox of one row status; its label text gets the count of matching rows
+function statusFilter({ label, checked }) {
+	const box = el("input");
+	box.type = "checkbox";
+	box.checked = checked;
+	const text = document.createTextNode(label);
+	return { box, text, label, element: el("label", "compare-toggle", [box, text]) };
+}
+
 // "Highlight differences": the marks are always there; the toggle only switches their tint (on <body>, which holds the tooltips too)
 function highlightToggle() {
 	const box = el("input");
@@ -211,6 +246,12 @@ function saveHighlight(on) {
 	}
 }
 
+// Outside the perk trees in every dataset that has the perk and has perk groups (Vanilla has none: it does not count either way)
+function isOutside(datasets, perks) {
+	const inTrees = perks.flatMap((perk, i) => perk && datasets[i].hasPerkGroups ? [datasets[i].isTreePerk(perk)] : []);
+	return inTrees.length > 0 && !inTrees.includes(true);
+}
+
 // One cell per column: the perk's card, or a placeholder where the dataset lacks the perk.
 // Rows with 2 or more cards are marked (highlight.js) and remember their columns for the tooltip trail
 function perkRow(datasets, entry, comparison) {
@@ -236,11 +277,9 @@ function perkRow(datasets, entry, comparison) {
 	return row;
 }
 
-// &perk=<id>: mark that perk's cards and scroll to them
-function openLinkedPerk(entries, singleSection) {
-	const entry = entries.find(e => e.id === new URLSearchParams(location.search).get("perk"));
-	if (!entry) return;
-	if (singleSection.contains(entry.row)) singleSection.open = true;
+// &perk=<id>: mark that perk's cards and scroll to them. Its status was checked before the first update, so its row is built
+function showLinked(entry, outsideSection) {
+	if (entry.outside) outsideSection.open = true;
 	for (const card of entry.row.querySelectorAll(".perk-card")) card.classList.add("is-selected");
 	entry.row.scrollIntoView({ block: "center" });
 }
