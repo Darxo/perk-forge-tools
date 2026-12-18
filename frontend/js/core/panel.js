@@ -3,6 +3,7 @@
 // A page may add an extension below the perk (the tier list's note editor).
 import { perkDetails } from "./perkview.js";
 import { toolUrl } from "./tools.js";
+import { button } from "./controls.js";
 import { el } from "./dom.js";
 
 const PERK = "[data-perk], [data-perk-id]";
@@ -33,10 +34,8 @@ export function setPanelExtension(fn) {
 }
 
 export function showPerk(ds, perk) {
-	const close = el("button", "panel-close", "×");
-	close.type = "button";
+	const close = button("×", closePanel, "panel-close");
 	close.title = "Close (Esc)";
-	close.addEventListener("click", closePanel);
 
 	const extra = extension(perk);
 	panel.replaceChildren(close, perkDetails(ds, perk), ...(extra ? [extra] : []), linkButton(ds, perk));
@@ -55,19 +54,17 @@ export function closePanel() {
 
 // Copies a link that opens this perk in the Perk Browser, e.g. for Discord
 function linkButton(ds, perk) {
-	const button = el("button", "control panel-link", "Copy link to this perk");
-	button.type = "button";
-	button.addEventListener("click", async () => {
+	const copy = button("Copy link to this perk", async () => {
 		const url = new URL(toolUrl("browser.html", ds), location.href);
 		url.searchParams.set("perk", perk.id);
 		try {
 			await navigator.clipboard.writeText(url.href);
-			button.textContent = "Link copied";
+			copy.textContent = "Link copied";
 		} catch {
 			window.prompt("Copy this link:", url.href);	// clipboard blocked
 		}
-	});
-	return button;
+	}, "control panel-link");
+	return copy;
 }
 
 // Highlights the cards and tiles of the pinned perk

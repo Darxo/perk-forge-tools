@@ -7,7 +7,7 @@ import { initTooltips } from "./core/tooltip.js";
 import { perkCard, tooltipResolver } from "./core/perkview.js";
 import { datasetSwitcher, modList } from "./core/header.js";
 import { PerkIndex } from "./core/filters.js";
-import { searchInput } from "./core/controls.js";
+import { button, searchInput } from "./core/controls.js";
 import { el } from "./core/dom.js";
 import { Comparison } from "./compare/differ.js";
 import { highlightCards, highlightTooltip } from "./compare/highlight.js";
@@ -184,10 +184,8 @@ function columnHeads(index, ids, datasets) {
 		const replace = id => showColumns(ids.map((old, j) => j === i ? id : old));
 		const head = el("div", "compare-head", datasetSwitcher(index, ds.entry, replace));
 		if (ids.length === MAX_COLUMNS) {
-			const remove = el("button", "control compare-remove", "×");
-			remove.type = "button";
+			const remove = button("×", () => showColumns(ids.filter((_, j) => j !== i)), "control compare-remove");
 			remove.title = "Remove this column";
-			remove.addEventListener("click", () => showColumns(ids.filter((_, j) => j !== i)));
 			head.append(remove);
 		}
 		head.append(modList(ds));

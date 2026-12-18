@@ -1,5 +1,13 @@
-// Form controls shared by the tools: search field, filter dropdowns, switch buttons
+// Form controls shared by the tools: buttons, search field, filter dropdowns, switch buttons
 import { el } from "./dom.js";
+
+// A plain button (type "button", so it never submits)
+export function button(label, onClick, className = "control") {
+	const node = el("button", className, label);
+	node.type = "button";
+	node.addEventListener("click", onClick);
+	return node;
+}
 
 // Text search; onInput runs on every key press
 export function searchInput(placeholder, value, onInput) {
@@ -38,15 +46,13 @@ export function filterSelects(index, state, onChange) {
 export function switchButtons(options, current, onChange) {
 	const box = el("div", "switch");
 	for (const [value, label] of options) {
-		const button = el("button", "control", label);
-		button.type = "button";
-		button.dataset.value = value;
-		button.setAttribute("aria-pressed", String(value === current));
-		button.addEventListener("click", () => {
+		const node = button(label, () => {
 			for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.value === value));
 			onChange(value);
 		});
-		box.append(button);
+		node.dataset.value = value;
+		node.setAttribute("aria-pressed", String(value === current));
+		box.append(node);
 	}
 	return box;
 }

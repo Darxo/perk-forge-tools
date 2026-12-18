@@ -8,7 +8,7 @@ import { perkTile } from "./core/perkview.js";
 import { closeTooltips, setTooltipCompanion } from "./core/tooltip.js";
 import { setPanelExtension } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
-import { searchInput, filterSelects, switchButtons } from "./core/controls.js";
+import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
 import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
@@ -725,13 +725,6 @@ function fitLabel(input) {
 	const width = measure.measureText(input.value || input.placeholder).width;
 	const size = width > room ? Math.max(LABEL_MIN, Math.floor((LABEL_MAX * room) / width)) : LABEL_MAX;
 	input.style.fontSize = `${size}px`;
-}
-
-function button(label, onClick, className = "control") {
-	const node = el("button", className, label);
-	node.type = "button";
-	node.addEventListener("click", onClick);
-	return node;
 }
 
 function checkbox(label, checked, onChange) {

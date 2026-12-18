@@ -4,7 +4,7 @@ import { startPage } from "./core/page.js";
 import { perkCard, perkTile, image } from "./core/perkview.js";
 import { showPerk } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
-import { searchInput, filterSelects, switchButtons } from "./core/controls.js";
+import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
 
 startPage({
@@ -78,16 +78,12 @@ function toolbar(ds, index, state, update) {
 		}));
 	}
 	bar.append(...filterSelects(index, state, update));
-
-	const reset = el("button", "control", "Reset");
-	reset.type = "button";
-	reset.addEventListener("click", () => {
+	bar.append(button("Reset", () => {
 		Object.assign(state, { query: "", group: "", section: "", requirement: "" });
 		search.value = "";
 		for (const select of bar.querySelectorAll("select")) select.value = "";
 		update();
-	});
-	bar.append(reset);
+	}));
 	return bar;
 }
 
