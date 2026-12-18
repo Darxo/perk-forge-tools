@@ -1,5 +1,6 @@
 // Shared perk display: cards, tiles, and the content of every tooltip kind
 import { renderText } from "./bbcode.js";
+import { el } from "./dom.js";
 
 export function perkCard(ds, perk) {
 	const card = el("article", "perk-card parchment");
@@ -18,15 +19,10 @@ export function perkDetails(ds, perk) {
 	return details;
 }
 
-// Icon, name, description, perk groups
+// Icon and name, description, perk groups
 function perkBody(ds, perk) {
-	const content = document.createDocumentFragment();
-	const head = el("header", "perk-card-head");
-	head.append(image(ds, perk.icon, "", "perk-icon"), el("h2", "perk-name", perk.name));
-	content.append(head, el("div", "perk-desc", renderText(perk.description, ds)));
-	const groups = groupList(ds, perk);
-	if (groups) content.append(groups);
-	return content;
+	const head = el("header", "perk-card-head", [image(ds, perk.icon, "", "perk-icon"), el("h2", "perk-name", perk.name)]);
+	return perkContent(ds, perk, head, "perk-desc");
 }
 
 // Icon-only tile: hover shows the perk tooltip, a click opens the detail panel (tier list, perk trees).
@@ -55,8 +51,13 @@ export function tooltipResolver(ds) {
 }
 
 export function perkTooltip(ds, perk) {
+	return perkContent(ds, perk, el("div", "tt-title", perk.name), "tt-desc");
+}
+
+// What cards and perk tooltips share: a heading (their own), the description, the perk groups
+function perkContent(ds, perk, heading, descClass) {
 	const content = document.createDocumentFragment();
-	content.append(el("div", "tt-title", perk.name), el("div", "tt-desc", renderText(perk.description, ds)));
+	content.append(heading, el("div", descClass, renderText(perk.description, ds)));
 	const groups = groupList(ds, perk);
 	if (groups) content.append(groups);
 	return content;
@@ -169,11 +170,4 @@ function image(ds, path, alt, className) {
 	const src = ds.gfx(path);
 	if (src) img.src = src;
 	return img;
-}
-
-function el(tag, className, content) {
-	const node = document.createElement(tag);
-	if (className) node.className = className;
-	if (content != null) node.append(content);
-	return node;
 }
