@@ -52,6 +52,12 @@ export function closePanel() {
 	markSelected(null);
 }
 
+// The cards and tiles of a perk on the page
+export function perkNodes(id) {
+	const key = CSS.escape(id);
+	return document.querySelectorAll(`[data-perk-id="${key}"], .perk-tile[data-perk="${key}"]`);
+}
+
 // Copies a link that opens this perk in the Perk Browser, e.g. for Discord
 function linkButton(ds, perk) {
 	const copy = button("Copy link to this perk", async () => {
@@ -71,8 +77,5 @@ function linkButton(ds, perk) {
 function markSelected(id) {
 	for (const node of document.querySelectorAll(".is-selected")) node.classList.remove("is-selected");
 	if (!id) return;
-	const key = CSS.escape(id);
-	for (const node of document.querySelectorAll(`[data-perk-id="${key}"], .perk-tile[data-perk="${key}"]`)) {
-		node.classList.add("is-selected");
-	}
+	for (const node of perkNodes(id)) node.classList.add("is-selected");
 }

@@ -2,7 +2,7 @@
 // View, search and filters are kept in the URL, so a filtered view can be shared; ?perk=<id> pins that perk in the panel.
 import { startPage } from "./core/page.js";
 import { perkCard, perkTile, image } from "./core/perkview.js";
-import { showPerk } from "./core/panel.js";
+import { showPerk, perkNodes } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
 import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
@@ -199,8 +199,6 @@ function openLinkedPerk(ds, list) {
 	if (!perk) return;
 	if (list.entries.some(e => e.perk === perk && e.outside)) list.other.open = true;
 	showPerk(ds, perk);
-	const key = CSS.escape(perk.id);
-	const target = [...document.querySelectorAll(`[data-perk-id="${key}"], .perk-tile[data-perk="${key}"]`)]
-		.find(node => node.offsetParent);	// the first one that is visible
+	const target = [...perkNodes(perk.id)].find(node => node.offsetParent);	// the first one that is visible
 	target?.scrollIntoView({ block: "center" });
 }
