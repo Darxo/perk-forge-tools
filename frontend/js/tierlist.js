@@ -94,11 +94,6 @@ class TierListPage {
 		setTooltipCompanion(anchor => this.noteTooltip(anchor.dataset.perk));
 		setPanelExtension(perk => this.panelNote(perk));
 
-		document.addEventListener("click", event => {	// a click elsewhere closes open menus
-			for (const menu of document.querySelectorAll("details.tier-menu[open], details.list-menu[open]")) {
-				if (!menu.contains(event.target)) menu.open = false;
-			}
-		});
 		window.addEventListener("resize", () => this.applyDock());
 		window.addEventListener("pagehide", () => this.flush());
 
@@ -107,17 +102,17 @@ class TierListPage {
 		this.updateLinkLength();
 	}
 
-	// Toolbar: "My tier lists", new, duplicate, delete; sharing on the right
+	// Toolbar: "My tier lists", new, duplicate, delete; sharing on the right. The menus are dropdowns (page.js closes them)
 	toolbar() {
 		const popup = el("div", "list-popup parchment");
-		const menu = el("details", "list-menu", [el("summary", "control", "My tier lists ▾"), popup]);
+		const menu = el("details", "list-menu dropdown", [el("summary", "control", "My tier lists ▾"), popup]);
 		menu.addEventListener("toggle", () => {
 			if (menu.open) this.fillListMenu(popup);
 		});
 
 		this.linkLength = el("span", "link-length");
 		this.linkStatus = el("span", "link-status");
-		const jsonMenu = el("details", "list-menu json-menu", [
+		const jsonMenu = el("details", "list-menu json-menu dropdown", [
 			el("summary", "control", "JSON ▾"),
 			el("div", "list-popup menu-actions parchment", [
 				button("Export as file", () => this.exportJson()),
@@ -424,7 +419,7 @@ class TierListPage {
 
 		const summary = el("summary", null, "⋮");
 		summary.title = "Row options";
-		return el("details", "tier-menu", [
+		return el("details", "tier-menu dropdown", [
 			summary,
 			el("div", "tier-menu-popup parchment", [el("label", "tier-color", ["Color", color]), up, down, remove]),
 		]);

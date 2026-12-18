@@ -1,4 +1,4 @@
-// Shared setup of every page: dataset from the URL, header, footer, tooltips, detail panel, errors
+// Shared setup of every page: dataset from the URL, header, footer, tooltips, detail panel, dropdown menus, errors
 import { loadIndex, pickDatasetId, loadDataset } from "./data.js";
 import { initTooltips } from "./tooltip.js";
 import { tooltipResolver } from "./perkview.js";
@@ -17,6 +17,7 @@ const LICENSE_URL = `${SITE_REPO_URL}/blob/main/LICENSE.md`;
 // tool: ID from TOOLS (null for the start page). render({ ds, index, main }) builds the page content
 export async function startPage({ tool = null, title = null, render }) {
 	const main = document.getElementById("main");
+	initDropdowns();
 	try {
 		const index = await loadIndex();
 		const requested = new URLSearchParams(location.search).get("ds");
@@ -43,6 +44,7 @@ export async function startPage({ tool = null, title = null, render }) {
 // No dataset switcher, no detail panel, and the "last used" dataset stays untouched
 export async function startMultiPage({ tool, title, render }) {
 	const main = document.getElementById("main");
+	initDropdowns();
 	try {
 		const index = await loadIndex();
 		const navDs = await render({ index, main, fallbackId: pickDatasetId(index, readLastDataset()) });
@@ -52,6 +54,16 @@ export async function startMultiPage({ tool, title, render }) {
 	} catch (error) {
 		showError(main, error);
 	}
+}
+
+// Dropdown menus are <details class="dropdown"> (mod list, tier list menus): a click outside an open one closes it.
+// Collapsible sections are <details> too, without the class: they stay open
+function initDropdowns() {
+	document.addEventListener("click", event => {
+		for (const menu of document.querySelectorAll("details.dropdown[open]")) {
+			if (!menu.contains(event.target)) menu.open = false;
+		}
+	});
 }
 
 function showError(main, error) {

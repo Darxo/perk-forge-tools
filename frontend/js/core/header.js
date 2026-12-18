@@ -61,7 +61,7 @@ function switchDataset(id) {
 }
 
 // "Game 1.5.2.3 · 13 mods" (DLCs add no perks: only the popup lists them, apart from the mods).
-// Also in the column heads of Compare
+// Also in the column heads of Compare. A dropdown: page.js closes it on a click outside
 export function modList(ds) {
 	const vanilla = ds.mods.find(m => m.id === "vanilla");
 	const dlcs = ds.mods.filter(m => m.id.startsWith("dlc_"));
@@ -88,12 +88,7 @@ export function modList(ds) {
 		gameVersion ? `Game ${gameVersion}` : null,
 		`${mods.length} ${mods.length === 1 ? "mod" : "mods"}`,
 	].filter(Boolean).join(" · ");
-	const menu = el("details", "mods-menu", [el("summary", null, label), popup]);
-
-	document.addEventListener("click", event => {
-		if (!menu.contains(event.target)) menu.open = false;
-	});
-	return menu;
+	return el("details", "mods-menu dropdown", [el("summary", null, label), popup]);
 }
 
 function modRow(name, version, main) {
