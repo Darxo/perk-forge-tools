@@ -1,7 +1,7 @@
 // Perk Browser: every perk of the dataset as cards (List) or in its perk group trees (Trees), with search and filters.
 // View, search and filters are kept in the URL, so a filtered view can be shared; ?perk=<id> pins that perk in the panel.
 import { startPage } from "./core/page.js";
-import { perkCard, perkTile } from "./core/perkview.js";
+import { perkCard, perkTile, image } from "./core/perkview.js";
 import { showPerk } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
 import { searchInput, filterSelects, switchButtons } from "./core/controls.js";
@@ -149,13 +149,7 @@ function treesView(ds, index) {
 function groupRow(ds, group, label, tiers) {
 	const name = el("div", "tree-group-name");
 	name.dataset.group = group.id;	// hover: the game's perk group tooltip
-	const src = ds.gfx(group.icon);
-	if (src) {
-		const icon = el("img", "tree-icon");
-		icon.alt = "";
-		icon.src = src;
-		name.append(icon);
-	}
+	if (ds.gfx(group.icon)) name.append(image(ds, group.icon, "", "tree-icon"));
 	name.append(el("span", "tt-link", label));
 
 	const row = el("div", "tree-row", name);

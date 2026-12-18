@@ -1,6 +1,7 @@
 // Notes of a tier list (FRONTEND_PLAN.md, "Tier List Maker"): shown as text with perk links, edited in a text field.
 // Perk references are stored as [@<perk ID>], so they survive renames and other datasets (Hardened shows the same ID
 // as "Shockwave", Reforged as "Concussive Strikes"). While editing they read [Name]; typing "[" suggests perks.
+import { image } from "../core/perkview.js";
 import { el } from "../core/dom.js";
 
 export const NOTE_MAX = 2000;	// characters per note
@@ -135,13 +136,7 @@ function attachSuggestions(ds, area) {
 	const render = () => {
 		box.replaceChildren(...items.map((perk, i) => {
 			const item = el("li", i === active ? "active" : null);
-			const src = ds.gfx(perk.icon);
-			if (src) {
-				const icon = el("img");
-				icon.alt = "";
-				icon.src = src;
-				item.append(icon);
-			}
+			if (ds.gfx(perk.icon)) item.append(image(ds, perk.icon, "", null));
 			item.append(perk.name);
 			item.addEventListener("mousedown", event => event.preventDefault());	// keep the focus in the text field
 			item.addEventListener("click", () => pick(i));

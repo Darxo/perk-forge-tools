@@ -163,7 +163,8 @@ function groupList(ds, perk) {
 	return list;
 }
 
-function image(ds, path, alt, className) {
+// An image of the dataset's pool, by its in-game path; without src if the image was not exported
+export function image(ds, path, alt, className) {
 	const img = el("img", className);
 	img.alt = alt;
 	img.decoding = "async";
