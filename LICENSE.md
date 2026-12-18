@@ -2,16 +2,16 @@
 
 Copyright (c) 2026 Darxo
 
-The source code of this project (the mod Perk Export, the scripts in `tools/` and the website in `frontend/`) is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) License with additional terms outlined below.
+The source code of Perk Forge is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) License with additional terms outlined below. Perk Forge is the mod Perk Export, the scripts in `tools/` and the website in `frontend/` of [perk-forge-tools](https://github.com/Darxo/perk-forge-tools), and the deployed copy of that website in [perk-forge](https://github.com/Darxo/perk-forge).
 
 ## Disclaimer on Game Content
 
-This repository contains no game assets. The data these tools produce contains perk texts, icons and other content from the game Battle Brothers and from mods for it.
+The source code contains no game assets. The datasets (in `data/` of perk-forge, and any data these tools produce) contain perk texts, icons and other content from the game Battle Brothers and from mods for it.
 This content is not covered by this project's license and remains the property of Overhype Studios and of the authors of the respective mods.
 
 ## Key Differences from CC BY-NC-SA 4.0:
 
-- **No Donations:** Explicitly prohibits soliciting or accepting any form of financial contributions related to the project.
+- **No Donations:** Explicitly prohibits soliciting or accepting any form of financial contributions for the project or copies of it.
 
 ## License Terms:
 

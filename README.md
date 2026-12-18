@@ -144,9 +144,9 @@ Tags `v<version>` follow the mod's version; mod and data builder share it. Each 
 
 ## License
 
-The code in this repository (the mod, the Python scripts and the website) is licensed under the [Zero-Money License](LICENSE.md): CC BY-NC-SA 4.0 with additional terms. You may copy, change and share it with credit and under the same license, but not earn money with it: no sales, no ads, no paid access and no donations, also for changed versions and copies of the website.
+Perk Forge's code (the mod, the Python scripts and the website) is licensed under the [Zero-Money License](LICENSE.md): CC BY-NC-SA 4.0 with additional terms. You may copy, change and share it with credit and under the same license, but not earn money with it: no sales, no ads, no paid access and no donations, also for changed versions and copies of the website. Videos, streams, guides, articles and images made with or about Perk Forge may be monetized.
 
-Perk texts, icons and other game content in the data these tools produce are not covered; see Credits.
+Perk texts, icons and other game content in the datasets are not covered; see Credits.
 
 ## Credits
 
