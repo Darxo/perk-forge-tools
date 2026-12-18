@@ -18,6 +18,7 @@
 	--warn: #e0704f;
 	--bar-fill: #7a6a4a;	/* progress bars in tooltips */
 	--field-light: #fffaf0;	/* text fields on parchment */
+	--diff-tint: #f2c94c88;	/* Compare: differences, a pale highlighter yellow, see-through so game text colours stay readable */
 }
 
 * { box-sizing: border-box; }

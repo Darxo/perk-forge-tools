@@ -1,4 +1,5 @@
 // Compare: decides what differs between the chosen datasets (FRONTEND_PLAN.md, "Compare", "Equality rules").
+// Data only: highlight.js reads the rendered page and marks what this module reports.
 // - A text is a list of lines, a line a sequence of words; order matters at both levels
 // - Words: capital letters, commas and full stops (as separators, at a word's end) do not count. Images are not compared
 // - A hyperlink that is not a skill counts like plain words. A skill hyperlink counts by its words and its nested tooltip,
@@ -13,6 +14,11 @@ const WORD_END = /[^\s,.]$/;	// a piece of text ending like this may continue it
 const TAG = /\[(\/?)([a-z]+)(?:=([^\]]*))?\]/g;	// game markup, as in bbcode.js
 const KNOWN_TAGS = new Set(["color", "b", "i", "u", "img", "tooltip", "imgtooltip"]);	// bbcode.js shows other tags as text
 const LINK_MARK = "\u0001";	// separates a skill hyperlink's word from its skill in a word key
+
+// Two changed lines at the same place sharing at least this part of their words (2 × common ÷ both lengths) are an edited line:
+// only the differing words are marked. Below it they count as rewritten and are marked whole.
+// Higher: more lines marked whole (clearer, less precise); lower: patchy marks around common words like "the"
+const SIMILAR = .4;
 
 // Reads the words of a text that comes in pieces (text nodes of the page, or the parts of game markup between tags),
 // so the page and the data give the same words. A word may run on into the next piece, e.g. "+" and "10%".
@@ -129,6 +135,69 @@ export class Comparison {
 			count = nextCount;
 		}
 	}
+}
+
+// Text comparison of 2 or 3 texts, each a list of lines of word keys (Comparison.tokenKey), every pair with every other.
+// Per text and line: { whole (rewritten or without partner: marked whole), changed (indexes of its words without partner) }
+export function diffTexts(texts) {
+	const results = texts.map(lines => lines.map(() => ({ whole: false, changed: new Set() })));
+	for (let a = 0; a < texts.length; a++) {
+		for (let b = a + 1; b < texts.length; b++) diffLines(texts[a], texts[b], results[a], results[b]);
+	}
+	return results;
+}
+
+// For the highlights: per card ({ ds, perk }), the IDs of its perk groups missing in another card or differing there
+export function groupDiffs(cards) {
+	const keys = cards.map(({ ds, perk }) => groupKeys(ds, perk));
+	return keys.map(own => new Set([...own].filter(([id, key]) => keys.some(other => other.get(id) !== key)).map(([id]) => id)));
+}
+
+// Equal lines stay; the lines between two equal ones are paired in order, a line without partner is all new
+function diffLines(a, b, resultA, resultB) {
+	const lineKey = line => line.join(" ");
+	let i = 0;
+	let j = 0;
+	for (const [nextI, nextJ] of [...lcs(a.map(lineKey), b.map(lineKey)), [a.length, b.length]]) {
+		for (let k = 0; k < Math.max(nextI - i, nextJ - j); k++) {
+			const hasA = i + k < nextI;
+			const hasB = j + k < nextJ;
+			diffWords(hasA ? a[i + k] : [], hasB ? b[j + k] : [], hasA ? resultA[i + k] : null, hasB ? resultB[j + k] : null);
+		}
+		i = nextI + 1;
+		j = nextJ + 1;
+	}
+}
+
+// Two paired lines (result null: no such line). Rewritten or without partner: marked whole; else their words without partner
+function diffWords(a, b, resultA, resultB) {
+	const pairs = lcs(a, b);
+	if (2 * pairs.length < SIMILAR * (a.length + b.length)) {
+		if (resultA) resultA.whole = true;
+		if (resultB) resultB.whole = true;
+		return;
+	}
+	const keepA = new Set(pairs.map(([i]) => i));
+	const keepB = new Set(pairs.map(([, j]) => j));
+	a.forEach((_, i) => { if (!keepA.has(i)) resultA.changed.add(i); });
+	b.forEach((_, j) => { if (!keepB.has(j)) resultB.changed.add(j); });
+}
+
+// Longest common subsequence of two string arrays: the index pairs [i, j] of equal items, in order
+function lcs(a, b) {
+	const table = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+	for (let i = a.length - 1; i >= 0; i--) {
+		for (let j = b.length - 1; j >= 0; j--) {
+			table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+		}
+	}
+	const pairs = [];
+	for (let i = 0, j = 0; i < a.length && j < b.length;) {
+		if (a[i] === b[j]) pairs.push([i++, j++]);
+		else if (table[i + 1][j] >= table[i][j + 1]) i++;
+		else j++;
+	}
+	return pairs;
 }
 
 // Feeds game markup to a reader the way bbcode.js renders it: tags left out, image paths skipped, unknown tags as text,

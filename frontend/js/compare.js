@@ -10,8 +10,10 @@ import { PerkIndex } from "./core/filters.js";
 import { searchInput } from "./core/controls.js";
 import { el } from "./core/dom.js";
 import { Comparison } from "./compare/differ.js";
+import { highlightCards, highlightTooltip } from "./compare/highlight.js";
 
 const MAX_COLUMNS = 3;
+const HIGHLIGHT_KEY = "perkforge.compare.highlight";
 
 startMultiPage({
 	tool: "compare",
@@ -19,10 +21,30 @@ startMultiPage({
 	async render({ index, main, fallbackId }) {
 		const { ids, unknown } = readColumns(index, fallbackId);
 		const datasets = await Promise.all(ids.map(id => loadDataset(index, id)));
+		const comparison = datasets.length > 1 ? new Comparison(datasets) : null;
 
-		// Cards carry their dataset (data-ds) and tooltips take it over from their link, so every link resolves in its own dataset
-		const resolvers = new Map(datasets.map(ds => [ds.entry.id, tooltipResolver(ds)]));
-		initTooltips(anchor => resolvers.get(anchor.closest("[data-ds]")?.dataset.ds)?.(anchor) ?? null);
+		// Cards carry their dataset (data-ds) and tooltips take it over from their link, so every link resolves in its own dataset.
+		// A trail of tooltips starts at a link in a row: that row's columns are compared all along the trail.
+		// A tooltip some of them cannot show (missing, or failed in the game) gives no information: it says so and marks nothing.
+		// Else its words are compared with the same tooltip of the other columns, rendered but never shown
+		const resolvers = datasets.map(ds => tooltipResolver(ds));
+		let trail = null;
+		initTooltips(anchor => {
+			const row = anchor.closest(".compare-row");
+			if (row) trail = row.dataset.columns?.split(",").map(Number) ?? null;
+			const shownId = anchor.closest("[data-ds]")?.dataset.ds;
+			const shown = datasets.findIndex(ds => ds.entry.id === shownId);
+			const content = resolvers[shown]?.(anchor) ?? null;
+			if (!content || !trail?.includes(shown)) return content;
+			const others = trail.filter(i => i !== shown).map(column => ({ column, content: resolvers[column](anchor) }));
+			const missing = others.filter(other => !other.content);
+			if (missing.length) {
+				content.prepend(el("div", "tt-missing", `Not in ${missing.map(m => datasets[m.column].entry.label).join(", ")}`));
+			} else {
+				highlightTooltip(comparison, { column: shown, content }, others);
+			}
+			return content;
+		});
 
 		const view = el("div", "compare");
 		view.style.setProperty("--columns", datasets.length);
@@ -31,7 +53,8 @@ startMultiPage({
 		main.replaceChildren(
 			el("h1", "page-title", "Compare"),
 			el("p", "page-intro", "Perks of different versions and mods side by side. "
-				+ "Perks that are the same in every chosen dataset, including their nested tooltips, are left out."),
+				+ "Perks that are the same in every chosen dataset, including their nested tooltips, are left out. "
+				+ "A highlighted skill leads to a tooltip that differs, or to one that differs further down."),
 			...unknown.map(id => el("p", "notice", `Dataset "${id}" is not available.`)),
 		);
 
@@ -44,13 +67,13 @@ startMultiPage({
 		const compared = [];	// in 2 or more of the datasets, and not the same in all of them
 		const single = [];	// in only one of the datasets
 		let same = 0;
-		for (const entry of new Comparison(datasets).perkRows()) {
+		for (const entry of comparison.perkRows()) {
 			const present = entry.perks.filter(Boolean).length;
 			if (present > 1 && !entry.differs) {
 				same++;
 				continue;
 			}
-			(present > 1 ? compared : single).push({ ...entry, row: perkRow(datasets, entry) });
+			(present > 1 ? compared : single).push({ ...entry, row: perkRow(datasets, entry, comparison) });
 		}
 
 		const singleSummary = el("summary");
@@ -79,7 +102,7 @@ startMultiPage({
 			empty.textContent = searching ? "No perk matches." : "These datasets have no differences.";
 		};
 
-		const toolbar = el("div", "compare-toolbar", searchInput("Search names and descriptions", "", update));
+		const toolbar = el("div", "compare-toolbar", [searchInput("Search names and descriptions", "", update), highlightToggle()]);
 		if (ids.length < MAX_COLUMNS) toolbar.append(addColumn(index, ids));
 		main.append(toolbar, count, view);
 		update("");
@@ -157,17 +180,59 @@ function addColumn(index, ids) {
 	return select;
 }
 
-// One cell per column: the perk's card, or a placeholder where the dataset lacks the perk
-function perkRow(datasets, entry) {
+// "Highlight differences": the marks are always there; the toggle only switches their tint (on <body>, which holds the tooltips too)
+function highlightToggle() {
+	const box = el("input");
+	box.type = "checkbox";
+	box.checked = readHighlight();
+	const apply = () => document.body.classList.toggle("highlight-diff", box.checked);
+	box.addEventListener("change", () => {
+		apply();
+		saveHighlight(box.checked);
+	});
+	apply();
+	return el("label", "compare-toggle", [box, "Highlight differences"]);
+}
+
+// On unless switched off; storage may be disabled (private modes, settings)
+function readHighlight() {
+	try {
+		return localStorage.getItem(HIGHLIGHT_KEY) !== "0";
+	} catch {
+		return true;
+	}
+}
+
+function saveHighlight(on) {
+	try {
+		localStorage.setItem(HIGHLIGHT_KEY, on ? "1" : "0");
+	} catch {
+		// not remembered; the next visit starts with the default
+	}
+}
+
+// One cell per column: the perk's card, or a placeholder where the dataset lacks the perk.
+// Rows with 2 or more cards are marked (highlight.js) and remember their columns for the tooltip trail
+function perkRow(datasets, entry, comparison) {
 	const row = el("div", "compare-row");
+	const cards = [];
 	datasets.forEach((ds, i) => {
 		const perk = entry.perks[i];
-		const cell = perk
-			? el("div", "compare-cell", perkCard(ds, perk))
-			: el("div", "compare-cell compare-missing", `Not in ${ds.entry.label}`);
+		let cell;
+		if (perk) {
+			const card = perkCard(ds, perk);
+			cards.push({ ds, perk, card, column: i });
+			cell = el("div", "compare-cell", card);
+		} else {
+			cell = el("div", "compare-cell compare-missing", `Not in ${ds.entry.label}`);
+		}
 		cell.dataset.ds = ds.entry.id;
 		row.append(cell);
 	});
+	if (cards.length > 1) {
+		row.dataset.columns = cards.map(c => c.column).join(",");
+		highlightCards(comparison, cards);
+	}
 	return row;
 }
 

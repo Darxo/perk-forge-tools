@@ -7,6 +7,7 @@
 	gap: .5rem;
 	margin: .75rem 0 .5rem;
 }
+.compare-toggle { display: flex; align-items: center; gap: .35rem; color: var(--text-dim); cursor: pointer; }
 .compare-count { margin: 0 0 1rem; color: var(--text-dim); font-size: .9rem; }
 
 /* One column per dataset, the same widths in the heads and in every row; fewer columns stay centred */
@@ -50,3 +51,11 @@
 	font-size: 1.1rem;
 	cursor: pointer;
 }
+
+/* Differences (highlight.js): always marked, tinted only while "Highlight differences" is on.
+   The rules start at <body>, so they reach the tooltips too */
+body.highlight-diff .diff { background: var(--diff-tint); border-radius: 2px; }
+body.highlight-diff .perk-groups .diff { padding: 0 .25rem; }
+
+.tt-missing { display: none; }	/* "Not in …" at the top of a new tooltip: part of the highlights */
+body.highlight-diff .tt-missing { display: block; margin-bottom: .35rem; padding: 0 .3rem; background: var(--diff-tint); border-radius: 2px; font-size: .85rem; font-style: italic; }
