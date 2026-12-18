@@ -451,7 +451,7 @@ For reference, when imitating the game:
 One integer versions the whole format: the export records (mod → `build_data.py`) and `perks.json` / `datasets.json` (`build_data.py` → website).
 Current version: **1**.
 
-- The mod writes it into its `meta` record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`). Use the mod and the script of the same release
+- The mod writes it into its `meta` record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`). Use the mod and the script of the same release: mod and script of different releases work together only if their format versions match
 - `perks.json` and each `datasets.json` entry record it, so a reader knows a dataset's format before loading it
 - Published datasets stay online and cannot be re-exported once a mod version is gone. The website therefore reads **every** format version that has been published
 - On every format change:
