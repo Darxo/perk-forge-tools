@@ -37,6 +37,18 @@
 .compare-head .mods-menu { order: 5; flex: 1; min-width: 0; }	/* takes the room left; its text shortens instead of wrapping the head */
 .compare-head .mods-menu > summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .compare-remove { padding: 0 .45rem; line-height: 1.4; }
+/* "+" outside the outer heads (2 columns only): adds a column at that end */
+.compare-head { position: relative; }
+.compare-add {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	padding: .1rem .5rem;
+	font-size: 1.2rem;
+	line-height: 1.2;
+}
+.compare-add-left { right: 100%; margin-right: .5rem; }
+.compare-add-right { left: 100%; margin-left: .5rem; }
 
 .compare-empty { text-align: center; }	/* no row to show: "No perk has a checked status." and the like */
 .compare-row { margin-bottom: 1rem; }

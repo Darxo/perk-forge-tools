@@ -6,7 +6,7 @@ import { startMultiPage } from "./core/page.js";
 import { loadDataset, findDataset, newestDataset } from "./core/data.js";
 import { initTooltips } from "./core/tooltip.js";
 import { perkCard, tooltipResolver } from "./core/perkview.js";
-import { datasetSwitcher, modList, formatNote } from "./core/header.js";
+import { datasetSwitcher, modList } from "./core/header.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput } from "./core/controls.js";
 import { el } from "./core/dom.js";
@@ -33,7 +33,7 @@ startMultiPage({
 	async render({ index, main, fallbackId }) {
 		const { ids, unknown } = readColumns(index, fallbackId);
 		const datasets = await Promise.all(ids.map(id => loadDataset(index, id)));
-		const comparison = datasets.length > 1 ? new Comparison(datasets) : null;
+		const comparison = new Comparison(datasets);
 
 		// Cards carry their dataset (data-ds) and tooltips take it over from their link, so every link resolves in its own dataset.
 		// A trail of tooltips starts at a link in a row: that row's columns are compared all along the trail.
@@ -70,12 +70,6 @@ startMultiPage({
 				+ "The summary lists the changes as text, step by step from column to column."),
 			...unknown.map(id => el("p", "notice", `Dataset "${id}" is not available.`)),
 		);
-
-		if (datasets.length < 2) {
-			view.append(el("p", "status", "Choose a second dataset to compare with."));
-			main.append(el("div", "compare-toolbar", addColumn(index, ids)), view);
-			return datasets[0];
-		}
 
 		// One list, sorted by the name in the leftmost column that has the perk (names may differ between datasets).
 		// Rows are built when first shown: equal perks, hidden by default, cost nothing until asked for
@@ -134,7 +128,6 @@ startMultiPage({
 			update();
 		});
 		const toolbar = el("div", "compare-toolbar", [search, ...Array.from(filters.values(), f => f.element)]);
-		if (ids.length < MAX_COLUMNS) toolbar.append(addColumn(index, ids));
 		const switches = el("div", "compare-toolbar", [
 			bodyToggle("Highlight differences", "highlight-diff", HIGHLIGHT_KEY, true),
 			bodyToggle("Show summary", "show-summary", SUMMARY_KEY, false),
@@ -192,29 +185,19 @@ function columnHeads(index, ids, datasets) {
 		head.append(modList(ds));
 		heads.append(head);
 	});
+	if (ids.length < MAX_COLUMNS) {
+		heads.firstChild.append(addButton("left", () => showColumns([ids[0], ...ids])));
+		heads.lastChild.append(addButton("right", () => showColumns([...ids, ids.at(-1)])));
+	}
 	return heads;
 }
 
-// Dropdown of every dataset, grouped by family; choosing one adds it as the rightmost column.
-// Datasets in a format this site cannot read are greyed out
-function addColumn(index, ids) {
-	const select = el("select", "control");
-	select.setAttribute("aria-label", "Add a dataset");
-	select.append(new Option("+ Add dataset", ""));
-	for (const family of index.families) {
-		const group = el("optgroup");
-		group.label = family.label;
-		for (const d of index.datasets.filter(d => d.family === family.id)) {
-			const option = new Option(d.readable ? d.label : `${d.label} (${formatNote(d.formatVersion)})`, d.id);
-			option.disabled = !d.readable;
-			group.append(option);
-		}
-		select.append(group);
-	}
-	select.addEventListener("change", () => {
-		if (select.value) showColumns([...ids, select.value]);
-	});
-	return select;
+// "+" beside the outer column heads: adds a third column at that end, a copy of its neighbour, to be switched in its dropdowns.
+// Never in the middle
+function addButton(side, add) {
+	const plus = button("+", add, `control compare-add compare-add-${side}`);
+	plus.title = `Add a column on the ${side}`;
+	return plus;
 }
 
 // Checkbox of one row status; its label text gets the count of matching rows
