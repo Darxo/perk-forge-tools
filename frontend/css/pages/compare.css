@@ -26,8 +26,15 @@
 	background: var(--bg);
 	border-bottom: 1px solid var(--line);
 }
-.compare-head { display: flex; align-items: center; gap: .75rem; }
-.compare-head .mods-menu { flex: 1; min-width: 0; }	/* takes the room left; its text shortens instead of wrapping the head */
+/* Two rows, so long family names fit: the family left and × right; then version, build (if several) and the mod list.
+   The switcher's dropdowns join the head's own flex rows (display: contents); ::before is the line break */
+.compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
+.compare-head .dataset-switcher { display: contents; }
+.compare-head .dataset-switcher > select:first-child { order: 1; margin-right: auto; }	/* family; pushes × right */
+.compare-head .compare-remove { order: 2; }
+.compare-head::before { content: ""; order: 3; flex-basis: 100%; }
+.compare-head .dataset-switcher > select:not(:first-child) { order: 4; }	/* version, build */
+.compare-head .mods-menu { order: 5; flex: 1; min-width: 0; }	/* takes the room left; its text shortens instead of wrapping the head */
 .compare-head .mods-menu > summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .compare-remove { padding: 0 .45rem; line-height: 1.4; }
 
