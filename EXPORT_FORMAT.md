@@ -31,13 +31,14 @@ Perk Export needs only **Modern Hooks**. **MSU** is optional: it adds the keybin
 
 What a dataset contains depends on the installed mods:
 
-| Setup | Perks | Perk groups and categories | Nested tooltips |
-|---|---|---|---|
-| Reforged, Hardened (Dynamic Perks and Nested Tooltips) | yes | yes, from Dynamic Perks | yes |
-| Legends | yes | yes, from Legends' perk trees (see [Legends](#legends)) | no |
-| Vanilla | yes | no | no |
+| Setup | Perks | Perk groups and categories | Default perk group | Nested tooltips |
+|---|---|---|---|---|
+| Reforged, Hardened (Dynamic Perks and Nested Tooltips) | yes | yes, from Dynamic Perks | no | yes |
+| Legends | yes | yes, from Legends' perk trees (see [Legends](#legends)) | no | no |
+| Vanilla | yes | one: the default perk tree (format 2 and later; none in format 1) | yes (format 2 and later) | no |
 
-- Perk groups come from **Dynamic Perks** if installed, else from **Legends** if installed. Otherwise `perkGroups` and `perkGroupCategories` are empty, and every perk's `perkGroups` is `[]`
+- Perk groups come from **Dynamic Perks** if installed, else from **Legends** if installed. Otherwise the export writes the game's **default perk tree** (`::Const.Perks.Perks`, the tree every brother has) as one perk group (format 2 and later), and `perkGroupCategories` is empty
+- `defaultPerkGroup` names that group; with Dynamic Perks or Legends it is `null` (each brother's tree is built from groups there)
 - Without **Nested Tooltips**, `tooltips` is empty and texts contain no `[tooltip]` tags
 - The export checks Dynamic Perks and Nested Tooltips independently. In practice Dynamic Perks requires Nested Tooltips
 - `mods` always lists every registered mod, so a dataset says which setup it represents
@@ -46,7 +47,7 @@ A reader must handle every setup: hide what a dataset has no data for.
 
 # Producing a Dataset
 
-1. Install Perk Export next to the wanted mods. For a dataset that represents one mod setup, use a clean mod profile: the main mod, its requirements and Perk Export only
+1. Install Perk Export next to the wanted mods. For a dataset that represents one mod setup, use a clean mod profile: the main mod, its requirements and Perk Export only, with every mod setting at its default (see [Known Issues](#known-issues))
 2. Start or load a campaign and press `Ctrl+Shift+P` on the world map
 	- Without MSU there is no keybind: the export runs by itself, once per game session, when the first campaign starts or loads. Its result goes to `log.html` only (no popup)
 3. The export reads every perk (`::Const.Perks.LookupMap`), every perk group and perk group category, and every tooltip the texts link to. It queries each tooltip the way the game does on hover, and repeats this for links in those tooltips until no new links appear
@@ -97,7 +98,7 @@ Records, in order:
 
 | `type` | Count | Content |
 |---|---|---|
-| `meta` | 1 | `formatVersion`, `gameVersion`, `mods` (as in [perks.json](#perksjson)) |
+| `meta` | 1 | `formatVersion`, `gameVersion`, `mods`, `defaultPerkGroup`, `maxPerkPoints` (as in [perks.json](#perksjson)) |
 | `perk` | per perk | As [Perk](#perk) |
 | `perkGroup` | per perk group | As [Perk Group](#perk-group) |
 | `perkGroupCategory` | per category | As [Perk Group Category](#perk-group-category) |
@@ -148,14 +149,18 @@ Family detection: the first of these mods that is installed decides, and its ver
 
 Other mods can be built as their own family with `--family` and `--version`.
 
-- Dataset ID: `<family>-<version>`, lowercase, characters other than `a-z 0-9 . _ -` replaced by `-`
-- Building a dataset whose ID exists replaces it completely
+- Dataset ID (format 2 and later): `<family>-<version>-<variant>`, lowercase, characters other than `a-z 0-9 . _ -` replaced by `-`
+- **Variant**: 8 hex characters (4 bytes) of a hash over the dataset's mod setup: every mod ID and version in `mods`, except **neutral mods**: mods guaranteed never to change what a dataset contains (perks, perk groups, tooltips, images). A fixed list in `build_data.py`, not complete, covering commonly used mods: `mod_perk_export`, `mod_modern_hooks`, `mod_dynamic_spawns`, `mod_item_tables`, `mod_swifter`, `mod_combat_simulator`, `mod_time_stone`, `mod_streamlined_ui`, `mod_dev_console`, and every `dlc_*` entry. They are marked `neutral` in `mods` (see [Mod](#mod)). Computed as: one line `<id> <version>` per mod that is not neutral, sorted, joined by newlines (`\n`), SHA-256 of the UTF-8 bytes, the first 8 hex characters. Two exports of the same setup get the same ID, on any machine; any other change to the setup gives a new ID. The list only ever grows: removing an entry would give later exports of setups with that mod a new ID
+- Datasets of format 1 have IDs `<family>-<version>`, without a variant
+- Building a dataset whose ID exists replaces it completely, but only if its perk ID list and perk group ID list stay the same (texts may change). Otherwise `build_data.py` refuses: the replacement would break share links
 
-**Published datasets are permanent and keep their perk list.** Tier list share links refer to perks by their position in a dataset's `perks` array (sorted by name, then ID), and shared links live on in forums and chats.
+**Published datasets are permanent and keep their perk and perk group lists.** Share links refer to perks and perk groups by their position in a dataset's `perks` and `perkGroups` arrays (both sorted by name, then ID), and shared links live on in forums and chats.
 - A published dataset is never deleted
-- It may be rebuilt (e.g. to fix an export bug) only if its perk IDs and names stay the same. Text changes are fine
-- A different perk list (other mods, a new mod version) is a new dataset with its own ID
-- A share link carries a checksum of the dataset's perk ID list; the website warns if it no longer matches
+- It may be rebuilt (e.g. to fix an export bug) only if its perk IDs and names and its perk group IDs and names stay the same: then both arrays keep their order. Text changes are fine
+- A different perk or perk group list (other mods, a new mod version) is a new dataset with its own ID
+- A share link carries a checksum of the dataset's perk ID list (build links also one of its perk group ID list); the website refuses the link if one no longer matches
+- A share link or saved list whose dataset ID does not exist on a site opens with the first dataset of the same family and version there (e.g. an old link without a variant); the checksums decide whether it can be read
+- Beta exception, December 2026: the published format 1 datasets were replaced by format 2 rebuilds (new IDs with a variant) and the format 1 folders deleted; old links reach the rebuilds through the fallback above, as their perk lists are unchanged. Afterwards the rules above apply again
 
 ## datasets.json
 
@@ -167,9 +172,9 @@ Other mods can be built as their own family with `--family` and `--version`.
 		{ "id": "vanilla", "label": "Vanilla" }
 	],
 	"datasets": [
-		{ "id": "hardened-1.28.0", "family": "hardened", "version": "1.28.0", "label": "Hardened 1.28.0", "generated": "2027-01-10T12:00:00+00:00", "formatVersion": 1 },
-		{ "id": "hardened-1.27.1", "family": "hardened", "version": "1.27.1", "label": "Hardened 1.27.1", "generated": "2026-12-17T01:35:39+00:00", "formatVersion": 1 },
-		{ "id": "vanilla-1.5.2.3", "family": "vanilla", "version": "1.5.2.3", "label": "Vanilla 1.5.2.3", "generated": "2026-12-17T00:26:07+00:00", "formatVersion": 1 }
+		{ "id": "hardened-1.28.0-3f2a9c61", "family": "hardened", "version": "1.28.0", "variant": "3f2a9c61", "label": "Hardened 1.28.0", "generated": "2027-01-10T12:00:00+00:00", "formatVersion": 2 },
+		{ "id": "hardened-1.27.1-36ae226d", "family": "hardened", "version": "1.27.1", "variant": "36ae226d", "label": "Hardened 1.27.1", "generated": "2026-12-19T01:35:39+00:00", "formatVersion": 2 },
+		{ "id": "vanilla-1.5.2.3-aa5d2e5c", "family": "vanilla", "version": "1.5.2.3", "variant": "aa5d2e5c", "label": "Vanilla 1.5.2.3", "generated": "2026-12-19T00:26:07+00:00", "formatVersion": 2 }
 	]
 }
 ```
@@ -178,23 +183,23 @@ Other mods can be built as their own family with `--family` and `--version`.
 |---|---|---|
 | `defaultFamily` | string | Family shown to a first-time visitor. Kept from the existing file (it may be set by hand); `--default-family` changes it. On the first build: `vanilla` if it has a dataset, else the first family |
 | `families` | array | Families that have at least one dataset: `id`, `label`. Order: Hardened, Reforged, Legends, Vanilla, then others by ID |
-| `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release) |
+| `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release), newest `generated` first among variants of one version |
 
-Dataset fields: `id` (folder name), `family`, `version`, `label`, `generated` and `formatVersion` (as in `perks.json`).
-The first dataset of a family is its newest and that family's default.
+Dataset fields: `id` (folder name), `family`, `version`, `variant` (format 2 and later; default for format 1: `null`), `label`, `generated` and `formatVersion` (as in `perks.json`).
+The first dataset of a family is its newest and that family's default. Several variants of one family and version: newest `generated` first. The website offers a third dropdown only then, listing the variants by build date (the variant hash is not shown).
 
 # perks.json
 
 ```json
 {
-	"formatVersion": 1,
-	"generated": "2026-12-17T01:35:39+00:00",
+	"formatVersion": 2,
+	"generated": "2026-12-19T01:35:39+00:00",
 	"gameVersion": "1.5.2.3",
-	"dataset": { "id": "hardened-1.27.1", "family": "hardened", "version": "1.27.1", "label": "Hardened 1.27.1" },
+	"dataset": { "id": "hardened-1.27.1-36ae226d", "family": "hardened", "version": "1.27.1", "variant": "36ae226d", "label": "Hardened 1.27.1" },
 	"mods": [
-		{ "id": "mod_hardened", "name": "Hardened", "version": "1.27.1" },
-		{ "id": "mod_msu", "name": "Modding Standards & Utilities (MSU)", "version": "1.9.0" },
-		{ "id": "mod_reforged", "name": "Reforged", "version": "0.9.3" }
+		{ "id": "mod_hardened", "name": "Hardened", "version": "1.27.1", "neutral": false },
+		{ "id": "mod_msu", "name": "Modding Standards & Utilities (MSU)", "version": "1.9.0", "neutral": false },
+		{ "id": "mod_reforged", "name": "Reforged", "version": "0.9.3", "neutral": false }
 	],
 	"images": {
 		"ui/perks/perk_37.png": "3f/3f2a9c61d0e4b7a5.png",
@@ -203,6 +208,8 @@ The first dataset of a family is its newest and that family's default.
 	"perks": [ ... ],
 	"perkGroups": [ ... ],
 	"perkGroupCategories": [ ... ],
+	"defaultPerkGroup": null,
+	"maxPerkPoints": 10,
 	"tooltips": { ... }
 }
 ```
@@ -212,12 +219,14 @@ The first dataset of a family is its newest and that family's default.
 | `formatVersion` | integer | Version of this format, see [Format Version](#format-version) |
 | `generated` | string | ISO 8601 UTC time of the build |
 | `gameVersion` | string | Battle Brothers version, as the game reports it (`::GameInfo.getVersionNumber()`, e.g. `1.5.2.3`) |
-| `dataset` | object | This dataset's `id`, `family`, `version`, `label` (as in `datasets.json`) |
+| `dataset` | object | This dataset's `id`, `family`, `version`, `variant` (format 2 and later), `label` (as in `datasets.json`) |
 | `mods` | array | Every mod registered with Modern Hooks during the export, sorted by name (case-insensitive). See [Mod](#mod) |
 | `images` | object | In-game image path → file in the image pool, sorted by path. See [Images](#images) |
 | `perks` | array | All perks, sorted by name, then ID. See [Perk](#perk) |
 | `perkGroups` | array | All perk groups, sorted by name, then ID. See [Perk Group](#perk-group) |
 | `perkGroupCategories` | array | All perk group categories, sorted by `order`, then ID. See [Perk Group Category](#perk-group-category) |
+| `defaultPerkGroup` | string or null | Format 2 and later. ID of the perk group that holds the default perk tree, in setups without perk groups (see [Mod Setups](#mod-setups)): `pg.perk_export.default`, named "Perk Tree", no icon, no description, its `tree` the rows of `::Const.Perks.Perks` (empty rows at the end left out), its tooltip built like Legends' groups. A tool may use it to pre-fill a new perk tree; otherwise it is an ordinary perk group. `null` with perk groups. Default (format 1): `null` |
+| `maxPerkPoints` | integer | Format 2 and later. Perk points a brother gains from his regular level-ups, as the mod derives them from the game (`::Const.XP.MaxLevelWithPerkpoints` − 1: levels 2 to 11 give one each in Vanilla, so 10). Points from veteran levels, perks or events are not included. Default (format 1): `10` |
 | `tooltips` | object | Tooltip key → tooltip, sorted by key. See [Tooltip](#tooltip) |
 
 - Readers find fields by name, not by position: key order in the file is fixed but not part of the format
@@ -230,6 +239,7 @@ The first dataset of a family is its newest and that family's default.
 | `id` | string | Mod ID as registered with Modern Hooks (e.g. `mod_reforged`) |
 | `name` | string | Display name |
 | `version` | string | Version string. Usually semantic (e.g. `1.0.0-beta.2`); old-style mods may have a plain number (e.g. `19.1`) |
+| `neutral` | boolean | Format 2 and later. `true` for neutral mods: guaranteed never to change what a dataset contains, left out of the dataset variant (see [Datasets](#datasets)). Written by `build_data.py`, not by the mod. Default (format 1): `false` |
 
 - Includes mods registered the old way (`::mods_registerMod`), because Modern Hooks takes those over
 - Mods that never register (pure file replacements) cannot be detected and are missing
@@ -449,27 +459,31 @@ For reference, when imitating the game:
 # Format Version
 
 One integer versions the whole format: the export records (mod → `build_data.py`) and `perks.json` / `datasets.json` (`build_data.py` → website).
-Current version: **1**.
+Current version: **2** (not yet released: may still be amended until its first release; format 1 is frozen).
 
 - The mod writes it into its `meta` record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`). Use the mod and the script of the same release: mod and script of different releases work together only if their format versions match
 - `perks.json` and each `datasets.json` entry record it, so a reader knows a dataset's format before loading it
 - Published datasets stay online and cannot be re-exported once a mod version is gone. The website therefore reads **every** format version that has been published
 - On every format change:
 	1. Bump `FormatVersion` in the mod and `FORMAT_VERSION` in `build_data.py` together
-	2. Document the change here, with a line in [Format History](#format-history)
+	2. Document the change here, with a line in [Format History](#format-history). Every new field declares a **default value** for datasets of older formats
 	3. Teach the website to read the new version without dropping the old ones
 
 Adding a field that readers may ignore is still a format change: the version tells a reader what to expect.
+
+**Older datasets get default values.** A reader fills every field an older format lacks with that field's declared default, so every dataset can be read like the newest format. A feature that needs a newer field still works on an older dataset, with the defaults, and shows a warning that the dataset lacks this data (e.g. the Perk Tree Planner on a format 1 Vanilla dataset: no default perk group, so a new tree starts empty).
 
 ## Format History
 
 | Version | Release | Changes |
 |---|---|---|
 | 1 | 0.3.0 | First published format |
+| 2 | not yet released | Setups without perk groups (Vanilla) get their default perk tree as one perk group. In `meta` and `perks.json`: `defaultPerkGroup`, naming that group; `maxPerkPoints`, the perk points of regular levels. Dataset IDs with a variant (hash of the mod setup), `variant` in `datasets.json` and `perks.json`; `neutral` per mod |
 
 # Known Issues
 
 - Tooltips can fail in the game; they then carry an `error`. Display their links as plain text
 - Skill and item tooltips are generated for a placeholder character, not a real one. Some lines reflect that character's state (e.g. "Is content for now with being in reserve", "Was received on Round 0"). These lines are in the game data and are not filtered
 - Pictures of `image` entries (item tooltips) are not exported. Skip `image` entries, or show a placeholder
+- **Mod settings are not exported.** In-game settings (MSU's mod settings) can change what tooltips show, e.g. Hardened can hide the line of skill tags. An export reflects the settings of the game it ran in, and the dataset does not record them. Two exports of the same setup with different settings get the same ID but different texts, which shows when comparing them. Export official datasets with default settings. Settings are not known to change perks or perk groups themselves; if one did, `build_data.py` refuses to replace the dataset (its perk lists changed)
 - Perk groups of Legends: the perk descriptions already name their groups (see [Legends](#legends)), so a display that adds group lines from `perkGroups` shows them twice
