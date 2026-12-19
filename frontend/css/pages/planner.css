@@ -1,7 +1,15 @@
 /* pages/planner.css: the Perk Tree Planner */
 
 /* My builds, title and author, description (menu and fields: site.css) */
-.planner-builds { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0 1rem; }
+.planner-builds {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin: .75rem 0 1rem;
+	padding-bottom: .75rem;
+	border-bottom: 1px solid var(--line);	/* the footer's line: toolbar above, the build below */
+}
 .planner-notices .notice { margin: 0 0 .75rem; }
 .planner-heading {
 	display: flex;
