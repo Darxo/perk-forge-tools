@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LINE = re.compile(rb"PERKEXPORT (\d+) (\d+) (\d+) (\d+) ([^<]*)")
-FORMAT_VERSION = 1  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
+FORMAT_VERSION = 2  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
 LINK = re.compile(r"\[(?:img)?tooltip=([^\]]+)\]")
 
 # Main mods in priority order: the first one installed names the dataset family.
@@ -29,6 +29,18 @@ FAMILIES = [
 DEFAULT_FAMILY = "vanilla"  # site default on the first build: the unmodded game is the neutral entry point
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
+# Neutral mods: guaranteed never to change what a dataset contains (perks, perk groups, tooltips, images). They are left
+# out of the dataset variant, a hash over the mod setup (EXPORT_FORMAT.md, "Datasets"), and marked "neutral" in the mod
+# list. Not complete, only the commonly used ones. These lists only ever grow: removing an entry would give every later
+# export of a setup with that mod a new ID
+NEUTRAL_MODS = {
+    "mod_perk_export", "mod_modern_hooks",
+    "mod_dynamic_spawns", "mod_item_tables", "mod_swifter", "mod_combat_simulator",
+    "mod_time_stone", "mod_streamlined_ui", "mod_dev_console",
+}
+NEUTRAL_PREFIXES = ("dlc_",)  # Modern Hooks registers one entry per owned DLC: they depend on the exporting person's DLCs
+VARIANT_LENGTH = 8  # hex characters of SHA-256 (32 bits)
+
 # Shared image pool: <site>/gfx/<first 2 hash chars>/<hash><ext>, one file per distinct content, shared by all datasets
 POOL_DIR = "gfx"
 HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
@@ -37,7 +49,7 @@ HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
 # Squirrel tables have no stable key order. Listed keys come first, in this order; all others follow alphabetically,
 # which also sorts the tooltips and images by key
 KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods", "images",
-             "id", "type", "name", "family", "version", "label", "icon", "image", "text", "description",
+             "id", "type", "name", "family", "version", "variant", "label", "icon", "image", "text", "description",
              "order", "min", "groups", "perkGroups", "perkGroupCategories",
              "perkId", "perkGroupId", "contentType", "error", "tree", "entries", "children", "script"]
 KEY_RANK = {key: i for i, key in enumerate(KEY_ORDER)}
@@ -165,7 +177,18 @@ def safe_family(name):
     return UNSAFE.sub("-", name.lower()).strip("-")
 
 
-def dataset_identity(mods, game_version, args):
+def is_neutral(mod_id):
+    return mod_id in NEUTRAL_MODS or mod_id.startswith(NEUTRAL_PREFIXES)
+
+
+def setup_variant(mods):
+    """Hash over the mod setup (EXPORT_FORMAT.md, "Datasets"): one line "<id> <version>" per mod that is not neutral,
+    sorted, joined by newlines, SHA-256 of the UTF-8 bytes, its first VARIANT_LENGTH hex characters."""
+    lines = sorted(f"{m['id']} {m['version']}" for m in mods if not is_neutral(m["id"]))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:VARIANT_LENGTH]
+
+
+def dataset_identity(mods, game_version, variant, args):
     labels = {f: label for f, label, _ in FAMILIES}
     main_mod = {f: mod_id for f, _, mod_id in FAMILIES}
     versions = {m["id"]: m["version"] for m in mods}
@@ -183,12 +206,34 @@ def dataset_identity(mods, game_version, args):
 
     family_label = labels.get(family, family.capitalize())
     return {
-        "id": UNSAFE.sub("-", f"{family}-{version}".lower()).strip("-"),
+        "id": UNSAFE.sub("-", f"{family}-{version}-{variant}".lower()).strip("-"),
         "family": family,
         "familyLabel": family_label,
         "version": version,
+        "variant": variant,
         "label": args.label or f"{family_label} {version}",
     }
+
+
+def check_replacement(target_dir, perks, groups):
+    """Refuses to replace an existing dataset whose perk or perk group list would change: share links address both by
+    position (EXPORT_FORMAT.md, "Datasets"). The lists are compared in their sorted order, so a rename that moves a perk
+    counts as a change. Texts may change."""
+    old_path = target_dir / "perks.json"
+    if not old_path.is_file():
+        return
+    try:
+        old = json.loads(old_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Cannot read the existing {old_path} to compare with: {error}")
+    for name, new_ids in (("perk", [p["id"] for p in perks]), ("perk group", [g["id"] for g in groups])):
+        old_ids = [r["id"] for r in old.get("perks" if name == "perk" else "perkGroups", [])]
+        if old_ids != new_ids:
+            added = sorted(set(new_ids) - set(old_ids))
+            removed = sorted(set(old_ids) - set(new_ids))
+            detail = f"added {added[:3]}, removed {removed[:3]}" if added or removed else "same IDs in another order (renamed)"
+            raise SystemExit(f"Dataset {target_dir.name} exists with a different {name} list ({detail}). "
+                             "Replacing it would break share links. Nothing was written.")
 
 
 def read_index(site):
@@ -212,12 +257,15 @@ def register_dataset(site, dataset, generated, default_family=None):
         "id": dataset["id"],
         "family": dataset["family"],
         "version": dataset["version"],
+        "variant": dataset["variant"],
         "label": dataset["label"],
         "generated": generated,
         "formatVersion": FORMAT_VERSION,
     })
+    # Stable sorts, last one first: grouped by family, newest version first, newest build first among variants of a version
+    datasets.sort(key=lambda d: d["generated"], reverse=True)
     datasets.sort(key=lambda d: version_key(d["version"]), reverse=True)
-    datasets.sort(key=lambda d: family_rank(d["family"]))  # stable: newest first within each family
+    datasets.sort(key=lambda d: family_rank(d["family"]))
 
     families = sorted({d["family"] for d in datasets}, key=family_rank)
     default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, families[0]) if f in families)
@@ -248,8 +296,10 @@ def main():
         raise SystemExit(f"Export format {meta.get('formatVersion')} is not supported: this script reads format {FORMAT_VERSION}. "
                          "Use matching releases of the Perk Export mod and this script.")
     mods = sorted(meta["mods"], key=lambda m: m["name"].lower())
+    for mod in mods:
+        mod["neutral"] = is_neutral(mod["id"])
     game_version = meta.get("gameVersion")
-    dataset = dataset_identity(mods, game_version, args)
+    dataset = dataset_identity(mods, game_version, setup_variant(mods), args)
 
     # Checked before anything is written: the wanted default family must have a dataset after this build
     default_family = safe_family(args.default_family) if args.default_family else None
@@ -266,6 +316,10 @@ def main():
     tooltips = {r.pop("key"): r for r in records if r["type"] == "tooltip"}
     perk_names = {p["id"]: p["name"] for p in perks}
     group_names = {g["id"]: g["name"] for g in groups}
+
+    # Also checked before anything is written: an existing dataset with this ID keeps its perk and perk group lists
+    target_dir = args.site / dataset["id"]
+    check_replacement(target_dir, perks, groups)
 
     for record in [*perks, *groups, *categories, *tooltips.values()]:
         del record["type"]
@@ -306,17 +360,18 @@ def main():
         "formatVersion": FORMAT_VERSION,
         "generated": generated,
         "gameVersion": game_version,
-        "dataset": {k: dataset[k] for k in ("id", "family", "version", "label")},
+        "dataset": {k: dataset[k] for k in ("id", "family", "version", "variant", "label")},
         "mods": mods,
         "images": images,
         "perks": perks,
         "perkGroups": groups,
         "perkGroupCategories": categories,
+        "defaultPerkGroup": meta.get("defaultPerkGroup"),
+        "maxPerkPoints": meta.get("maxPerkPoints"),
         "tooltips": tooltips,
     }
     write_json(staging / "perks.json", canonical(output))
 
-    target_dir = args.site / dataset["id"]
     if target_dir.exists():
         shutil.rmtree(target_dir)  # also removes the gfx/ folder of the old per-dataset layout
     staging.rename(target_dir)

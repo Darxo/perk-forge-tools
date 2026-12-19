@@ -26,6 +26,7 @@ local function normalizeImagePath( _path )
 }
 
 ::PerkExport.Exporter <- {
+	DefaultPerkGroupID = "pg.perk_export.default",	// The default perk tree as a perk group; the namespace avoids clashes with mods' groups
 	RunID = 0,
 	Seq = 0,
 	Queue = [],			// Tooltip keys ("modID.tooltipID") waiting to be resolved
@@ -35,6 +36,7 @@ local function normalizeImagePath( _path )
 	TooltipErrors = 0,		// Tooltips the game failed to produce
 	GroupTooltipErrors = 0,	// Perk group tooltips the game failed to produce
 	LegendsPerkGroups = {},	// Legends only: perk ID -> IDs of the perk groups it is in
+	DefaultGroupPerks = {},	// Setups without perk groups: perk ID -> true for the perks of the default perk group
 
 	function run()
 	{
@@ -55,16 +57,28 @@ local function normalizeImagePath( _path )
 		this.GroupTooltipErrors = 0;
 
 		// Perk groups come from Dynamic Perks, or else from Legends' own perk trees (legends_exporter.nut).
-		// Legends' are collected first: the perk records need the IDs of their groups
+		// Legends' are collected first: the perk records need the IDs of their groups.
+		// Without either, the default perk tree becomes one perk group
 		local hasDynamicPerks = "DynamicPerks" in ::getroottable();
 		local legends = hasDynamicPerks ? null : ::PerkExport.LegendsExporter.collect();
 		this.LegendsPerkGroups = legends == null ? {} : legends.PerkGroups;
+		local defaultGroup = hasDynamicPerks || legends != null ? null : this.collectDefaultGroup();
+		this.DefaultGroupPerks = {};
+		if (defaultGroup != null)
+		{
+			foreach (row in defaultGroup.tree)
+			{
+				foreach (perkID in row) this.DefaultGroupPerks[perkID] <- true;
+			}
+		}
 
 		this.emit({
 			type = "meta",
 			formatVersion = ::PerkExport.FormatVersion,
 			gameVersion = ::GameInfo.getVersionNumber(),	// e.g. "1.5.1.7"; the "vanilla" mod entry has it reshaped to "1.5.1-7"
 			mods = this.getModVersions(),
+			defaultPerkGroup = defaultGroup == null ? null : defaultGroup.id,
+			maxPerkPoints = ::Const.XP.MaxLevelWithPerkpoints - 1,	// one point per level-up up to that level; level 1 gives none
 		});
 
 		local perkCount = 0;
@@ -103,6 +117,11 @@ local function normalizeImagePath( _path )
 				++categoryCount;
 			}
 		}
+		else if (defaultGroup != null)
+		{
+			this.emit(defaultGroup);
+			++groupCount;
+		}
 
 		local tooltipCount = 0;
 		while (this.Queue.len() != 0 && tooltipCount < ::PerkExport.MaxTooltips)
@@ -131,7 +150,8 @@ local function normalizeImagePath( _path )
 
 		// In-game feedback: counts, the file, the next step, and anything that went wrong
 		local text = format("Export %i done: %i perks", this.RunID, perkCount);
-		if (groupCount != 0) text += format(", %i perk groups in %i categories", groupCount, categoryCount);
+		if (groupCount != 0) text += format(", %i perk groups", groupCount);
+		if (categoryCount != 0) text += format(" in %i categories", categoryCount);
 		if (this.HasNestedTooltips) text += format(", %i tooltips", tooltipCount);
 		text += ".<br>Written to Documents/Battle Brothers/log.html. Next: run build_data.py.";
 		if (truncated) text += format("<br><br>Warning: tooltip limit (%i) reached, some links were not followed.", ::PerkExport.MaxTooltips);
@@ -161,6 +181,7 @@ local function normalizeImagePath( _path )
 		local perkGroups = [];
 		if ("PerkGroupIDs" in _perkDef) perkGroups = _perkDef.PerkGroupIDs;	// Dynamic Perks
 		else if (_perkDef.ID in this.LegendsPerkGroups) perkGroups = this.LegendsPerkGroups[_perkDef.ID];
+		else if (_perkDef.ID in this.DefaultGroupPerks) perkGroups = [this.DefaultPerkGroupID];
 		return {
 			type = "perk",
 			id = _perkDef.ID,
@@ -169,6 +190,39 @@ local function normalizeImagePath( _path )
 			icon = icon == null ? null : this.imagePath(icon),
 			description = this.processText(_perkDef.Tooltip),
 			perkGroups = perkGroups,
+		};
+	}
+
+	// The perk tree every brother has in vanilla-like setups, as one perk group record: perk IDs per row of ::Const.Perks.Perks
+	// (a row is the perk's tier). Only called without perk groups (Dynamic Perks, Legends): with them each brother's tree is
+	// built from groups. Dynamic Perks still keeps these rows as its default template, but Reforged's backgrounds all replace it.
+	// null if the game has no such tree or it is empty
+	function collectDefaultGroup()
+	{
+		if (!("Perks" in ::Const.Perks) || typeof ::Const.Perks.Perks != "array") return null;
+
+		local tree = [];
+		foreach (row in ::Const.Perks.Perks)
+		{
+			local ids = [];
+			foreach (perkDef in row)
+			{
+				if (typeof perkDef == "table" && "ID" in perkDef) ids.push(perkDef.ID);
+			}
+			tree.push(ids);
+		}
+		while (tree.len() != 0 && tree.top().len() == 0) tree.pop();	// vanilla defines 11 rows, the last 4 empty
+		if (tree.len() == 0) return null;
+
+		local name = "Perk Tree";
+		return {
+			type = "perkGroup",
+			id = this.DefaultPerkGroupID,
+			name = name,
+			icon = null,
+			description = "",
+			tree = tree,
+			entries = ::PerkExport.LegendsExporter.groupEntries(name, tree),	// the game shows no tooltip for it: built like Legends' groups
 		};
 	}
 
