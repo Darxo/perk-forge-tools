@@ -115,7 +115,7 @@ function fillFooter(footer) {
 			" is under the ",
 			link(LICENSE_URL, "Zero-Money License"),
 			" (CC BY-NC-SA 4.0 with additional terms). Copies and changes are welcome with credit, "
-				+ "but no ads, no paid access and no donations, also for copies.",
+				+ "but no ads, no paid access and no donations.",
 		]),
 	);
 }
