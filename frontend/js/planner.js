@@ -1,10 +1,12 @@
 // Perk Tree Planner (FRONTEND_PLAN.md, "Perk Tree Planner"): the perk tree in the centre, the chooser on the right.
 // The tree is derived from the build (planner/model.js): active perk groups and free lancer perks. A click on a perk in the
-// tree opens its detail panel (core/panel.js); a second click on the perk the panel shows toggles taken / not taken.
-// The open tree is kept in local storage, written only when it changes (FRONTEND_PLAN.md, "Stored build record")
+// tree opens its detail panel (core/panel.js) with the planner's actions; a second click on the perk the panel shows unlocks
+// or refunds it. The open tree is kept in local storage, written only when it changes (FRONTEND_PLAN.md, "Stored build record").
+// Wording: the page says unlock / refund, like the game; the code and the build record say taken
 import { startPage } from "./core/page.js";
 import { findDataset } from "./core/data.js";
 import { perkTile, image } from "./core/perkview.js";
+import { setPanelExtension, showPerk } from "./core/panel.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
@@ -35,6 +37,7 @@ class PlannerPage {
 		this.tree = null;
 		this.query = "";
 		this.saveFailed = false;
+		this.panelPerk = null;	// the perk the detail panel shows (set whenever it opens, see panelExtension)
 	}
 
 	start() {
@@ -45,9 +48,9 @@ class PlannerPage {
 		this.main.replaceChildren(
 			el("h1", "page-title", "Perk Tree Planner"),
 			el("p", "page-intro", [
-				"Plan a brother's perk tree: turn perk groups on in the chooser, add single perks, and mark the perks you take.",
+				"Plan a brother's perk tree: turn perk groups on in the chooser, add single perks, and unlock the perks you want.",
 				el("br"),
-				"Click a perk in the tree for its details; click it again to take it or give it back.",
+				"Click a perk in the tree for its details; click it again to unlock or refund it.",
 			]),
 			el("div", "planner-toolbar", [button("New tree", () => this.newTree()), this.showChooser]),
 			this.treeBox,
@@ -57,12 +60,17 @@ class PlannerPage {
 		this.chooser = this.buildChooser();
 		document.body.append(this.chooser);
 		this.setChooser(this.prefs.chooserOpen);
+		setPanelExtension(perk => this.panelExtension(perk));
 		this.render();
 	}
 
-	// After every change of the build: show it, then store it
+	// After every change of the build: show it, refresh the open detail panel, then store it
 	changed() {
 		this.render();
+		if (this.panelPerk && document.body.classList.contains("panel-open")) {
+			const perk = this.ds.perkById.get(this.panelPerk);
+			if (perk) showPerk(this.ds, perk);
+		}
 		this.saveFailed = !storage.saveOpen(this.build);
 		this.renderSummary();
 	}
@@ -102,7 +110,7 @@ class PlannerPage {
 	}
 
 	// The panel opens on every click on a perk (core/panel.js, on the document, after this handler).
-	// A click on the perk it already shows toggles taken instead; the panel then shows it again
+	// A click on the perk it already shows unlocks or refunds it instead; the panel then shows it again
 	treeClick(event) {
 		const tile = event.target.closest(".perk-tile");
 		if (!tile || !tile.classList.contains("is-selected") || !document.body.classList.contains("panel-open")) return;
@@ -120,6 +128,68 @@ class PlannerPage {
 			if (choice !== "new") return;
 		}
 		this.build = model.newBuild(this.ds);
+		this.changed();
+	}
+
+	// Detail panel: below the perk, its state and what the planner can do with it. Built anew on every change (changed()).
+	// The perk's groups are not repeated here: the perk group lines above name them; they are turned off in the chooser
+
+	panelExtension(perk) {
+		this.panelPerk = perk.id;
+		const box = el("section", "plan-panel");
+		const entry = this.tree?.entries.get(perk.id);
+		if (!entry) {
+			box.append(
+				el("p", "plan-panel-hint", "Not in the tree."),
+				button("Add as free lancer", () => {
+					model.addFreeLancer(this.ds, this.build, perk.id);
+					this.changed();
+				}),
+			);
+			return box;
+		}
+
+		// The state as a banner; planner.css also gives the panel's perk icon the tree's look (grey, or the gold glow)
+		const unlocked = this.build.taken.includes(perk.id);
+		box.append(el("div", unlocked ? "plan-state is-unlocked" : "plan-state", [
+			el("span", "plan-state-text", unlocked ? "✓ Unlocked" : "Not unlocked"),
+			button(unlocked ? "Refund" : "Unlock", () => {
+				model.toggleTaken(this.build, perk.id);
+				this.changed();
+			}),
+		]));
+
+		const tiers = Array.from({ length: model.ROWS }, (_, i) => [String(i + 1), String(i + 1)]);
+		const tierSwitch = switchButtons(tiers, String(entry.tier), value => {
+			if (Number(value) === entry.tier && entry.freeLancer != null) return;
+			model.setTier(this.build, perk.id, Number(value));
+			this.changed();
+		});
+		tierSwitch.classList.add("plan-tiers");
+		box.append(el("div", "plan-panel-row", [el("span", null, "Tier"), tierSwitch]));
+
+		if (entry.freeLancer != null) {
+			box.append(el("div", "plan-panel-row", [
+				el("span", null, `${FREE_LANCER_MARK} Free lancer`),
+				button("Remove", () => this.removeFreeLancer(perk)),
+			]));
+		} else {
+			box.append(el("p", "plan-panel-hint", "Choosing another tier makes it a free lancer on that tier."));
+		}
+		return box;
+	}
+
+	// Removing an unlocked free lancer that no active group gives asks first: the perk leaves the tree
+	async removeFreeLancer(perk) {
+		if (this.build.taken.includes(perk.id) && model.leavesWithoutLancer(this.ds, this.build, perk.id)) {
+			const choice = await choose({
+				title: `Remove ${perk.name}?`,
+				text: "It leaves the tree, and its perk point is refunded.",
+				choices: [{ value: "remove", label: "Remove" }],
+			});
+			if (choice !== "remove") return;
+		}
+		model.removeFreeLancer(this.build, perk.id);
 		this.changed();
 	}
 
@@ -217,6 +287,7 @@ class PlannerPage {
 		}
 	}
 
+	// Turns a group on, or off if it is active; turning off asks first if unlocked perks would leave the tree
 	async toggleGroup(groupId) {
 		if (!this.build.groups.includes(groupId)) {
 			model.turnOnGroup(this.build, groupId);
@@ -229,7 +300,7 @@ class PlannerPage {
 			const names = leaving.map(id => this.ds.perkById.get(id)?.name ?? id).join(", ");
 			const choice = await choose({
 				title: `Turn off ${label}?`,
-				text: `These taken perks would leave the tree: ${names}. They can stay as free lancers, on the tier they have now.`,
+				text: `These unlocked perks would leave the tree: ${names}. They can stay as free lancers, on the tier they have now.`,
 				choices: [{ value: "keep", label: "Turn off, keep them as free lancers" }],
 			});
 			if (choice !== "keep") return;

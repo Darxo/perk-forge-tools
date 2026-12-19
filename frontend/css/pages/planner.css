@@ -9,7 +9,7 @@
 }
 
 /* The tree: always 7 rows, perks by name, centred like in the game. Dark, like the game's perk screen:
-   the gold glow of taken perks and the light ring of the selected one stand out there (the tree holds no game text) */
+   the gold glow of unlocked perks and the light ring of the selected one stand out there (the tree holds no game text) */
 .plan-tree {
 	padding: .25rem .75rem;
 	background: #0005;
@@ -35,8 +35,8 @@
 	border-radius: 4px;
 }
 .plan-perks .perk-icon { width: 44px; height: 44px; }
-.plan-perks .perk-tile:not(.is-taken) .perk-icon { filter: grayscale(1); opacity: 1.0; }
-.plan-perks .perk-tile.is-taken .perk-icon {	/* in colour, with a gold glow that follows the icon's shape */
+.plan-perks .perk-tile:not(.is-taken) .perk-icon { filter: grayscale(1) contrast(1.15); opacity: 1; }
+.plan-perks .perk-tile.is-taken .perk-icon {	/* unlocked: in colour, with a gold glow that follows the icon's shape */
 	filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px var(--gold));
 }
 .plan-perks .perk-tile:hover { outline: 1px solid var(--text-dim); outline-offset: 3px; }
@@ -59,6 +59,32 @@
 .plan-legend { margin: .4rem 0 0; color: var(--text-dim); font-size: .85rem; }
 .plan-summary { margin: .75rem 0; color: var(--text-dim); }
 .plan-summary p { margin: .25rem 0; }
+
+/* Detail panel extension: state banner, tier, free lancer */
+.plan-panel { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--parchment-edge); font-size: .95rem; }
+.plan-state {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-bottom: .6rem;
+	padding: .5rem .75rem;
+	background: #0000000d;
+	border: 1px solid var(--parchment-edge);
+	border-radius: 3px;
+}
+.plan-state-text { color: var(--ink-dim); font-size: 1.05rem; font-weight: bold; }
+.plan-state.is-unlocked { background: #0000001a; border-color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }
+.plan-state.is-unlocked .plan-state-text { color: var(--ink); }
+/* The panel's perk icon looks like in the tree: grey until unlocked, then in colour with the gold glow */
+.detail-panel:has(.plan-state) .perk-details .perk-icon { filter: grayscale(1) contrast(1.15); }
+.detail-panel:has(.plan-state.is-unlocked) .perk-details .perk-icon {
+	filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 7px var(--gold));
+}
+.plan-panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .45rem 0; }
+.plan-panel-row > :first-child { min-width: 6.5rem; }
+.plan-panel-hint { margin: .2rem 0 .4rem; color: var(--ink-dim); font-size: .85rem; font-style: italic; }
+.plan-tiers .control { padding: .15rem .5rem; }
 
 /* Chooser: fixed on the right; the detail panel (z-index 500) covers it while open */
 .chooser {

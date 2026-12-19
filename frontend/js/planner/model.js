@@ -129,13 +129,37 @@ export function addFreeLancer(ds, build, id) {
 	build.freeLancers = [...build.freeLancers, { perk: id, tier: defaultTier(ds, id) }];
 }
 
+// The perk's own tier: a free lancer moves; a perk from groups becomes a free lancer on that tier (free lancers take priority)
+export function setTier(build, id, tier) {
+	const own = clampTier(tier);
+	build.freeLancers = build.freeLancers.some(lancer => lancer.perk === id)
+		? build.freeLancers.map(lancer => lancer.perk === id ? { ...lancer, tier: own } : lancer)
+		: [...build.freeLancers, { perk: id, tier: own }];
+}
+
+export function removeFreeLancer(build, id) {
+	build.freeLancers = build.freeLancers.filter(lancer => lancer.perk !== id);
+}
+
+// Removing the perk's free lancer would take it out of the tree: no active group gives it
+export function leavesWithoutLancer(ds, build, id) {
+	const after = deriveTree(ds, { ...build, freeLancers: build.freeLancers.filter(lancer => lancer.perk !== id) });
+	return !after.entries.has(id);
+}
+
+// The perk's tier in a group (rows past 7 count as 7), or null if the group lacks it
+export function tierInGroup(group, id) {
+	const row = group.tree.findIndex(tier => tier.includes(id));
+	return row < 0 ? null : toTier(row);
+}
+
 function defaultTier(ds, id) {
 	const perk = ds.perkById.get(id);
-	const rows = (perk ? ds.groupsOf(perk) : [])
+	const tiers = (perk ? ds.groupsOf(perk) : [])
 		.filter(g => g.name)
-		.map(g => g.tree.findIndex(row => row.includes(id)))
-		.filter(i => i >= 0);
-	return rows.length ? toTier(Math.min(...rows)) : 1;
+		.map(g => tierInGroup(g, id))
+		.filter(tier => tier != null);
+	return tiers.length ? Math.min(...tiers) : 1;
 }
 
 // The perks of a group, by tier, then name (the chooser's group rows)
