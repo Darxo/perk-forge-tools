@@ -1,9 +1,11 @@
 // Tier List Maker (FRONTEND_PLAN.md, "Tier List Maker"): board, drag & drop, docked pool, "My tier lists", notes, sharing.
 // URL: ?ds=<dataset>&list=<id> shows a saved list; &new starts a new one; #v1.… opens a shared link (unsaved until
 // the first change); without any of these, the newest list of the dataset.
-// Opening a list with another dataset (the header's switcher keeps ?list) moves it there. Perks that dataset lacks
-// stay in the list, hidden, and return when the list is opened with a dataset that has them.
+// A list with ranked perks belongs to its dataset: the header's switcher is locked then, and a list opened with another
+// dataset reloads with its own (FRONTEND_PLAN.md, "Dataset lock"). An empty list moves to the dataset chosen in the
+// switcher (it keeps ?list). Perks a dataset lacks stay in the list, hidden.
 import { startPage } from "./core/page.js";
+import { lockDatasetSwitcher } from "./core/header.js";
 import { perkTile } from "./core/perkview.js";
 import { closeTooltips, setTooltipCompanion } from "./core/tooltip.js";
 import { setPanelExtension } from "./core/panel.js";
@@ -29,7 +31,7 @@ startPage({
 	async render({ ds, index: datasetIndex, main }) {
 		const page = new TierListPage(ds, datasetIndex, main);
 		await page.load();
-		page.start();
+		if (!page.redirect) page.start();	// else the list's own dataset is loading
 	},
 });
 
@@ -59,7 +61,7 @@ class TierListPage {
 			try {
 				this.list = await listFromHash(location.hash, this.ds);
 				this.saved = false;
-				this.movedFrom = null;
+				this.foreign = null;
 				this.fromLink = true;
 				return;
 			} catch (error) {
@@ -68,7 +70,7 @@ class TierListPage {
 				history.replaceState(null, "", location.pathname + location.search);	// drop the broken link
 			}
 		}
-		Object.assign(this, pickList(this.ds, this.datasetIndex));	// list, saved, movedFrom
+		Object.assign(this, pickList(this.ds, this.datasetIndex));	// list, saved, foreign; or redirect
 	}
 
 	start() {
@@ -298,8 +300,9 @@ class TierListPage {
 				button("Save to My tier lists", () => this.save()),
 			]);
 		}
-		if (this.movedFrom && findDataset(this.datasetIndex, this.movedFrom)?.id !== this.ds.entry.id) {
-			notes.push([`This list was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`]);
+		if (this.foreign) {
+			notes.push([`This list was made with ${this.datasetLabel(this.foreign)}, which this site does not have (any more). `
+				+ `It is shown with ${this.ds.entry.label}.`]);
 		}
 		const missing = this.list.tiers.flatMap(t => t.perks).filter(id => !this.ds.perkById.has(id)).length;
 		if (missing) {
@@ -367,6 +370,9 @@ class TierListPage {
 		this.board.replaceChildren(...this.list.tiers.map((tier, i) => this.tierRow(tier, i)));
 		for (const label of this.board.querySelectorAll(".tier-label")) fitLabel(label);	// needs the layout: after insertion
 		this.renderNotices();
+		lockDatasetSwitcher(hasRankedPerks(this.list)
+			? `This tier list uses ${this.ds.entry.label}. Start a new tier list (+ New) to use another dataset.`
+			: null);
 	}
 
 	tierRow(tier, i) {
@@ -642,28 +648,41 @@ class TierListPage {
 	}
 }
 
-// The list to show: ?list=<id> if saved, &new for a new one, else the newest saved list of this dataset, else a new one
+// The list to show: ?list=<id> if saved, &new for a new one, else the newest saved list of this dataset, else a new one.
+// A saved list of another dataset: an empty one moves here (the switcher was free for it); one with ranked perks reloads
+// with its own dataset ({ redirect: true }), or, if this site lacks that dataset, shows here unmoved (foreign)
 function pickList(ds, index) {
 	const params = new URLSearchParams(location.search);
-	const fresh = () => ({ list: model.newList(ds.entry.id), saved: false, movedFrom: null });
+	const fresh = () => ({ list: model.newList(ds.entry.id), saved: false, foreign: null });
 	if (params.has("new")) return fresh();
 
 	const lists = storage.allLists();	// newest first
 	const wanted = lists.find(l => l.id === params.get("list"));
 	if (wanted) {
-		const movedFrom = wanted.dataset !== ds.entry.id ? wanted.dataset : null;
-		if (movedFrom) {
+		const home = findDataset(index, wanted.dataset);	// an old ID of this build counts as this dataset
+		if (home?.id === ds.entry.id) return { list: wanted, saved: true, foreign: null };
+		if (!hasRankedPerks(wanted)) {
 			wanted.dataset = ds.entry.id;
 			storage.saveList(wanted);
+			return { list: wanted, saved: true, foreign: null };
 		}
-		return { list: wanted, saved: true, movedFrom };
+		if (home) {
+			location.replace(listUrl({ ...wanted, dataset: home.id }));
+			return { redirect: true };
+		}
+		return { list: wanted, saved: true, foreign: wanted.dataset };
 	}
 	const recent = lists.find(l => findDataset(index, l.dataset)?.id === ds.entry.id);	// also lists saved with an old ID of this build
 	if (recent) {
 		setUrlList(recent.id);
-		return { list: recent, saved: true, movedFrom: null };
+		return { list: recent, saved: true, foreign: null };
 	}
 	return fresh();
+}
+
+// Ranked perks lock the list to its dataset; title, notes and an empty board do not
+function hasRankedPerks(list) {
+	return list.tiers.some(tier => tier.perks.length);
 }
 
 // Pool sections in grouped mode: the Trees view's sections with the perks of each group, then the perks outside the perk trees

@@ -6,8 +6,11 @@
 // "My builds" (like "My tier lists"): every build is saved in local storage on every change, once it differs from a new
 // tree (FRONTEND_PLAN.md, "Stored build record"); the URL names it (&build=<id>). Title, author, description and perk
 // notes are part of the build, and so are the three checkboxes: a build opens as it was left.
+// A build with perks belongs to its dataset: the header's switcher is locked then, and a build opened with another dataset
+// reloads with its own; a build without perks moves to the dataset chosen (FRONTEND_PLAN.md, "Dataset lock").
 // Wording: the page says unlock / refund, like the game; the code and the build record say taken
 import { startPage } from "./core/page.js";
+import { lockDatasetSwitcher } from "./core/header.js";
 import { findDataset } from "./core/data.js";
 import { perkTile, image } from "./core/perkview.js";
 import { setPanelExtension, showPerk, closePanel } from "./core/panel.js";
@@ -46,7 +49,8 @@ startPage({
 	tool: "planner",
 	title: "Perk Tree Planner",
 	render({ ds, index, main }) {
-		new PlannerPage(ds, index, main).start();
+		const page = new PlannerPage(ds, index, main);
+		if (!page.redirect) page.start();	// else the build's own dataset is loading
 	},
 });
 
@@ -59,7 +63,7 @@ class PlannerPage {
 		this.prefs = storage.loadPrefs(PREF_DEFAULTS);
 		if (!TABS.some(([id]) => id === this.prefs.tab)) this.prefs.tab = PREF_DEFAULTS.tab;
 		for (const key of OLD_PREFS) delete this.prefs[key];
-		Object.assign(this, pickBuild(ds, index));	// build, saved, movedFrom
+		Object.assign(this, pickBuild(ds, index));	// build, saved, foreign; or redirect
 		this.tree = null;
 		this.analysis = null;
 		this.query = "";	// chooser search
@@ -129,6 +133,9 @@ class PlannerPage {
 		this.renderTree();
 		this.renderChooserState();
 		this.renderInfo();
+		lockDatasetSwitcher(model.hasPerks(this.build)
+			? `This build uses ${this.ds.entry.label}. Start a new build (+ New) to use another dataset.`
+			: null);
 	}
 
 	// The pinned perk (its tile carries is-selected while the panel is open) stays marked across the re-render.
@@ -380,8 +387,9 @@ class PlannerPage {
 
 	renderNotices() {
 		const notes = [];
-		if (this.movedFrom && findDataset(this.datasetIndex, this.movedFrom)?.id !== this.ds.entry.id) {
-			notes.push(`This build was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`);
+		if (this.foreign) {
+			notes.push(`This build was made with ${this.datasetLabel(this.foreign, this.build.datasetInfo?.label)}, `
+				+ `which this site does not have (any more). It is shown with ${this.ds.entry.label}.`);
 		}
 		const missing = this.build.groups.filter(id => !this.ds.groupById.has(id)).length
 			+ this.build.freeLancers.filter(lancer => !this.ds.perkById.has(lancer.perk)).length;
@@ -755,28 +763,36 @@ function tableRow(name, state) {
 	return el("tr", null, [el("td", null, name), el("td", null, state)]);
 }
 
-// The build to show (like the tier list's pickList): ?build=<id> if saved (moved to this dataset if it was made with
-// another), &new for a new one, else the newest saved build of this dataset (an old ID of this build counts), else a new one
+// The build to show (like the tier list's pickList): ?build=<id> if saved, &new for a new one, else the newest saved build
+// of this dataset (an old ID of this build counts), else a new one. A saved build of another dataset: one without perks
+// moves here (the switcher was free for it); one with perks reloads with its own dataset ({ redirect: true }), or, if
+// this site lacks that dataset, shows here unmoved (foreign)
 function pickBuild(ds, index) {
 	const params = new URLSearchParams(location.search);
-	const fresh = () => ({ build: model.newBuild(ds), saved: false, movedFrom: null });
+	const fresh = () => ({ build: model.newBuild(ds), saved: false, foreign: null });
 	if (params.has("new")) return fresh();
 
 	const builds = storage.allBuilds();	// newest first
 	const wanted = builds.find(b => b.id === params.get("build"));
 	if (wanted) {
-		const movedFrom = wanted.dataset !== ds.entry.id ? wanted.dataset : null;
-		if (movedFrom) {
-			model.moveBuild(wanted, ds);
+		const home = findDataset(index, wanted.dataset);
+		if (home?.id === ds.entry.id) return { build: wanted, saved: true, foreign: null };
+		if (!model.hasPerks(wanted)) {
+			model.moveEmptyBuild(wanted, ds);
 			storage.saveBuild(wanted);
+			return { build: wanted, saved: true, foreign: null };
 		}
-		return { build: wanted, saved: true, movedFrom };
+		if (home) {
+			location.replace(buildUrl({ ...wanted, dataset: home.id }));
+			return { redirect: true };
+		}
+		return { build: wanted, saved: true, foreign: wanted.dataset };
 	}
 	const recent = builds.find(b => findDataset(index, b.dataset)?.id === ds.entry.id);
 	if (recent) {
-		if (recent.dataset !== ds.entry.id) model.moveBuild(recent, ds);	// an old ID of this build: stored with the next change
+		recent.dataset = ds.entry.id;	// an old ID of this build: stored with the next change
 		setUrlBuild(recent.id);
-		return { build: recent, saved: true, movedFrom: null };
+		return { build: recent, saved: true, foreign: null };
 	}
 	return fresh();
 }

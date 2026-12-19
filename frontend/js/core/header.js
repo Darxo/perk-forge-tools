@@ -9,6 +9,8 @@ const MAIN_MODS = ["mod_hardened", "mod_reforged", "mod_legends"];
 // The base game and its DLCs, which Modern Hooks registers like mods: "vanilla" and one "dlc_*" entry per owned DLC
 const isOfficial = mod => mod.id === "vanilla" || mod.id.startsWith("dlc_");
 
+let pageSwitcher = null;	// the header's dataset switcher (lockDatasetSwitcher)
+
 // datasetControls: false leaves out the dataset switcher and the mod list, for pages that choose their datasets themselves (Compare)
 export function fillHeader(header, index, ds, currentTool, { datasetControls = true } = {}) {
 	const brand = el("a", "brand", "⚒ Perk Forge");
@@ -28,7 +30,22 @@ export function fillHeader(header, index, ds, currentTool, { datasetControls = t
 	}
 
 	header.replaceChildren(brand, nav);
-	if (datasetControls) header.append(datasetSwitcher(index, ds.entry, switchDataset), modList(ds));
+	if (datasetControls) {
+		pageSwitcher = datasetSwitcher(index, ds.entry, switchDataset);
+		header.append(pageSwitcher, modList(ds));
+	}
+}
+
+// A tier list or perk tree with perks in it belongs to its dataset: its page locks the switcher (reason: shown on hover),
+// and frees it again with null once the list or tree is empty (FRONTEND_PLAN.md, "Dataset lock"). The mod list stays open
+export function lockDatasetSwitcher(reason) {
+	if (!pageSwitcher) return;
+	pageSwitcher.classList.toggle("is-locked", Boolean(reason));
+	for (const select of pageSwitcher.querySelectorAll("select")) {
+		select.disabled = Boolean(reason);
+		select.title = reason ?? select.dataset.title ?? "";
+	}
+	pageSwitcher.title = reason ?? "";
 }
 
 // Family, version and (if the version has several builds) build dropdowns for one dataset entry; onChoose(id) runs
@@ -72,7 +89,7 @@ export function datasetSwitcher(index, entry, onChoose) {
 function buildSelect(variants, entry, onChoose) {
 	const select = el("select");
 	select.setAttribute("aria-label", "Build");
-	select.title = "Builds of this version: other mod setups (see the mod list) or rebuilds";
+	select.title = select.dataset.title = "Builds of this version: other mod setups (see the mod list) or rebuilds";	// dataset.title: restored after a lock
 	for (const d of variants) {
 		const option = new Option(d.readable ? d.build : `${d.build} (${formatNote(d.formatVersion)})`, d.id, false, d.id === entry.id);
 		option.disabled = !d.readable;

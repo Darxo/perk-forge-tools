@@ -8,6 +8,9 @@ export const BUILD_VERSION = 1;
 const ORIGINS = ["new", "link", "file"];	// made here, opened from a share link, imported from a file
 // The page's checkboxes, stored with each build: a build opens as it was left
 export const VIEW_DEFAULTS = { locked: false, showWarnings: true, showAnalysis: true };
+// The default perk group's ID, the same in every dataset that has one (EXPORT_FORMAT.md, "defaultPerkGroup"): known
+// without loading the build's dataset
+const DEFAULT_GROUP = "pg.perk_export.default";
 
 // A new tree: the default perk group turned on where the dataset has one (Vanilla, format 2), else empty
 export function newBuild(ds) {
@@ -40,11 +43,18 @@ export function copyBuild(build) {
 	};
 }
 
-// Moves a build to another dataset (the dataset switcher with a build open). Perks and groups the new dataset lacks stay
-// in the record, unused, and return with a dataset that has them
-export function moveBuild(build, ds) {
+// Perks lock a build to its dataset (FRONTEND_PLAN.md, "Dataset lock"): a free lancer, an unlocked perk, or an active
+// group other than the default perk group (which fills every new Vanilla tree). Title, author and notes do not
+export function hasPerks(build) {
+	return build.freeLancers.length > 0 || build.taken.length > 0 || build.groups.some(id => id !== DEFAULT_GROUP);
+}
+
+// Moves a build without perks to another dataset (the switcher is free for it): its groups become those of a new tree
+// there (the default perk group or none); title, author and notes stay
+export function moveEmptyBuild(build, ds) {
 	build.dataset = ds.entry.id;
 	build.datasetInfo = { ...build.datasetInfo, family: ds.entry.family, version: ds.entry.version, label: ds.entry.label };
+	build.groups = newBuild(ds).groups;
 }
 
 // A stored record as a build: missing fields get their defaults, unknown fields stay (a newer page may have written them).

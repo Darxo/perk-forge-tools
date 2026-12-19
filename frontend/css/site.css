@@ -44,6 +44,10 @@
 	font: inherit;
 	font-size: .9rem;
 }
+/* Locked by a tier list or perk tree with perks (header.js, lockDatasetSwitcher). The dropdowns let the pointer through,
+   so hovering shows the switcher's own title, the reason (browsers show none on disabled controls) */
+.dataset-switcher.is-locked { cursor: not-allowed; }
+.dataset-switcher.is-locked select { opacity: .65; pointer-events: none; }
 
 .mods-menu { position: relative; color: var(--text-dim); font-size: .9rem; }
 .mods-menu > summary { cursor: pointer; }
