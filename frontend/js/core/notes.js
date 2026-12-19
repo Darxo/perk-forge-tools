@@ -8,7 +8,7 @@ import { el } from "./dom.js";
 
 export const NOTE_MAX = 2000;	// characters per note
 const SUGGESTIONS = 8;
-export const REF = /\[@([^\]\s]+)\]/g;	// stored form; also used by tierlist/png.js and core/share.js
+export const REF = /\[@([^\]\s]+)\]/g;	// stored form; also used by core/png.js and core/share.js
 const NAMED = /\[([^\[\]\n]+)\]/g;	// editing form
 const OPEN_REF = /\[([^\[\]\n]{0,40})$/;	// an unfinished [Name before the caret
 
