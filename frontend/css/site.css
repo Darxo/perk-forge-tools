@@ -66,6 +66,10 @@
 .mods-popup td { padding: .1rem .75rem .1rem 0; }
 .mod-version { color: var(--ink-dim); white-space: nowrap; }
 .main-mod td { font-weight: bold; }
+.mod-hash td { font-style: italic; }
+.mod-hash td:last-child { font-family: monospace; }
+.neutral-mod td { color: var(--ink-dim); }
+:is(.mod-hash, .neutral-mod).first td { padding-top: .35rem; border-top: 1px solid var(--parchment-edge); }
 
 /* Footer */
 .site-footer {

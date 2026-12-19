@@ -144,9 +144,10 @@ function treesView(ds, index) {
 
 function groupRow(ds, group, label, tiers) {
 	const name = el("div", "tree-group-name");
-	name.dataset.group = group.id;	// hover: the game's perk group tooltip
+	const hasTooltip = group.id !== ds.defaultPerkGroup;	// the vanilla perk tree's tooltip is too long to show
+	if (hasTooltip) name.dataset.group = group.id;	// hover: the game's perk group tooltip
 	if (ds.gfx(group.icon)) name.append(image(ds, group.icon, "", "tree-icon"));
-	name.append(el("span", "tt-link", label));
+	name.append(el("span", hasTooltip ? "tt-link" : null, label));
 
 	const row = el("div", "tree-row", name);
 	const tiles = [];

@@ -84,6 +84,7 @@ export function tooltipContent(ds, key) {
 // The game's perk group tooltip (Dynamic Perks): title, description, then the perks of each tree row.
 // Unlike the game, those perks are hoverable: their lines are matched by name to the perks of this group's tree.
 export function groupTooltip(ds, group) {
+	if (group.id === ds.defaultPerkGroup) return null;	// the vanilla perk tree: one line per perk, taller than the screen
 	const perkByName = new Map();
 	for (const id of group.tree.flat()) {
 		const perk = ds.perkById.get(id);
@@ -149,18 +150,27 @@ function entryIcon(ds, icon) {
 	return icon.startsWith("[") ? el("span", "tt-icon", renderText(icon, ds)) : image(ds, icon, "", "tt-icon");
 }
 
+// The perk's named perk groups, each with the perk's tier in it: "Unstoppable (Tier 1)".
+// The default perk group (Vanilla, format 2) holds every tree perk, so its name says nothing: a plain "Tier 3" instead.
+// That line keeps data-group for Compare's highlight (a tier change marks it); groupTooltip() gives it no tooltip
 function groupList(ds, perk) {
-	const groups = ds.groupsOf(perk).filter(g => g.name);
-	if (!groups.length) return null;
 	const list = el("ul", "perk-groups");
-	for (const group of groups) {
-		const item = el("li", "tt-link");
+	for (const group of ds.groupsOf(perk).filter(g => g.name)) {
+		const row = group.tree.findIndex(tier => tier.includes(perk.id));
+		const tier = row >= 0 ? `Tier ${row + 1}` : null;
+		const isDefault = group.id === ds.defaultPerkGroup;
+		if (isDefault && !tier) continue;
+		const item = el("li", isDefault ? null : "tt-link");
 		item.dataset.group = group.id;
-		if (group.icon) item.append(image(ds, group.icon, "", "group-icon"));
-		item.append(group.name);
+		if (isDefault) {
+			item.append(tier);
+		} else {
+			if (group.icon) item.append(image(ds, group.icon, "", "group-icon"));
+			item.append(tier ? `${group.name} (${tier})` : group.name);
+		}
 		list.append(item);
 	}
-	return list;
+	return list.childElementCount ? list : null;
 }
 
 // An image of the dataset's pool, by its in-game path; without src if the image was not exported

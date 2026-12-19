@@ -10,6 +10,7 @@ import { setPanelExtension } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
 import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
+import { findDataset } from "./core/data.js";
 import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
@@ -67,7 +68,7 @@ class TierListPage {
 				history.replaceState(null, "", location.pathname + location.search);	// drop the broken link
 			}
 		}
-		Object.assign(this, pickList(this.ds));	// list, saved, movedFrom
+		Object.assign(this, pickList(this.ds, this.datasetIndex));	// list, saved, movedFrom
 	}
 
 	start() {
@@ -250,7 +251,7 @@ class TierListPage {
 			if (!file) return;
 			try {
 				const list = listFromJson(await file.text());
-				if (!this.datasetIndex.datasets.some(d => d.id === list.dataset)) list.dataset = this.ds.entry.id;
+				if (!findDataset(this.datasetIndex, list.dataset)) list.dataset = this.ds.entry.id;
 				if (!storage.saveList(list)) {
 					this.storageFailed = true;
 					this.renderNotices();
@@ -297,7 +298,7 @@ class TierListPage {
 				button("Save to My tier lists", () => this.save()),
 			]);
 		}
-		if (this.movedFrom) {
+		if (this.movedFrom && findDataset(this.datasetIndex, this.movedFrom)?.id !== this.ds.entry.id) {
 			notes.push([`This list was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`]);
 		}
 		const missing = this.list.tiers.flatMap(t => t.perks).filter(id => !this.ds.perkById.has(id)).length;
@@ -636,12 +637,12 @@ class TierListPage {
 	}
 
 	datasetLabel(id) {
-		return this.datasetIndex.datasets.find(d => d.id === id)?.label ?? id;
+		return this.datasetIndex.datasets.find(d => d.id === id)?.label ?? findDataset(this.datasetIndex, id)?.label ?? id;
 	}
 }
 
 // The list to show: ?list=<id> if saved, &new for a new one, else the newest saved list of this dataset, else a new one
-function pickList(ds) {
+function pickList(ds, index) {
 	const params = new URLSearchParams(location.search);
 	const fresh = () => ({ list: model.newList(ds.entry.id), saved: false, movedFrom: null });
 	if (params.has("new")) return fresh();
@@ -656,7 +657,7 @@ function pickList(ds) {
 		}
 		return { list: wanted, saved: true, movedFrom };
 	}
-	const recent = lists.find(l => l.dataset === ds.entry.id);
+	const recent = lists.find(l => findDataset(index, l.dataset)?.id === ds.entry.id);	// also lists saved with an old ID of this build
 	if (recent) {
 		setUrlList(recent.id);
 		return { list: recent, saved: true, movedFrom: null };

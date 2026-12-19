@@ -29,15 +29,21 @@ function toolTile(tool, ds) {
 	return tile;
 }
 
-// Every dataset, grouped by family; each opens the Perk Browser
+// Every dataset, grouped by family, with its format and build date; each opens the Perk Browser.
+// Datasets in a format this site cannot read are greyed out, without a link
 function datasetList(index, ds) {
 	const box = el("div", "dataset-families");
 	for (const family of index.families) {
 		const list = el("ul");
 		for (const entry of index.datasets.filter(d => d.family === family.id)) {
-			const entryLink = el("a", entry.id === ds.entry.id ? "current" : null, entry.label);
-			entryLink.href = datasetUrl("browser.html", entry.id);
-			list.append(el("li", null, [entryLink, ` · ${entry.generated.slice(0, 10)}`]));
+			const details = ` · format ${entry.formatVersion} · ${entry.build}`;
+			if (entry.readable) {
+				const entryLink = el("a", entry.id === ds.entry.id ? "current" : null, entry.release);
+				entryLink.href = datasetUrl("browser.html", entry.id);
+				list.append(el("li", null, [entryLink, details]));
+			} else {
+				list.append(el("li", "unreadable", [entry.release, details, " (not supported by this site)"]));
+			}
 		}
 		const section = el("section", "dataset-family");
 		section.append(el("h3", null, family.label), list);

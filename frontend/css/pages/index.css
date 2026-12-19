@@ -28,6 +28,7 @@ a.tool-tile:hover { outline: 2px solid var(--gold); }
 .dataset-family h3 { margin: 0 0 .3rem; color: var(--text); }
 .dataset-family ul { margin: 0; padding-left: 1.1rem; color: var(--text-dim); }
 .dataset-family a.current { font-weight: bold; }
+.dataset-family li.unreadable { opacity: .55; }
 
 /* Feedback */
 .feedback { margin-top: 2.5rem; }

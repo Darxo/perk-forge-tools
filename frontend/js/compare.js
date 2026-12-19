@@ -2,10 +2,10 @@
 // ?ds=<id>,<id>[,<id>] in column order. A single ID (navigation links carry the current dataset) builds the default columns:
 // the next older version of its family, the dataset, the newest version of its family. &perk=<id> scrolls to that perk.
 import { startMultiPage } from "./core/page.js";
-import { loadDataset } from "./core/data.js";
+import { loadDataset, findDataset } from "./core/data.js";
 import { initTooltips } from "./core/tooltip.js";
 import { perkCard, tooltipResolver } from "./core/perkview.js";
-import { datasetSwitcher, modList } from "./core/header.js";
+import { datasetSwitcher, modList, formatNote } from "./core/header.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput } from "./core/controls.js";
 import { el } from "./core/dom.js";
@@ -144,26 +144,30 @@ startMultiPage({
 	},
 });
 
-// Dataset IDs of the columns. Fewer than 2 known IDs: the default columns around the first one (or the fallback),
-// written into the link so it shows what is on the page
+// Dataset IDs of the columns. An old ID finds the build of its family and version (findDataset); IDs with no readable
+// dataset are reported. Fewer than 2 found: the default columns around the first one (or the fallback).
+// The link is rewritten whenever it differs, so it shows what is on the page
 function readColumns(index, fallbackId) {
 	const params = new URLSearchParams(location.search);
 	const requested = (params.get("ds") ?? "").split(",").filter(Boolean);
-	const exists = id => index.datasets.some(d => d.id === id);
-	const unknown = requested.filter(id => !exists(id));
-	const known = requested.filter(exists).slice(0, MAX_COLUMNS);
-	if (known.length > 1) return { ids: known, unknown };
+	const found = requested.map(id => findDataset(index, id)?.id ?? null);
+	const unknown = requested.filter((_, i) => !found[i]);
+	const known = found.filter(Boolean).slice(0, MAX_COLUMNS);
 
-	const ids = defaultColumns(index, known[0] ?? fallbackId);
-	history.replaceState(null, "", columnsUrl(ids, params.get("perk")));
+	const ids = known.length > 1 ? known : defaultColumns(index, known[0] ?? fallbackId);
+	if (ids.join(",") !== requested.join(",")) history.replaceState(null, "", columnsUrl(ids, params.get("perk")));
 	return { ids, unknown };
 }
 
 // Old to new: the next older version of its family, the dataset, the newest version of its family (skipping any between).
-// The only version of its family stays alone
+// One build per version: the dataset itself for its own version, else the newest readable build. The only version of its family stays alone
 function defaultColumns(index, id) {
 	const entry = index.datasets.find(d => d.id === id);
-	const versions = index.datasets.filter(d => d.family === entry.family);	// newest first
+	const versions = [];	// newest first
+	for (const d of index.datasets) {
+		if (d.family !== entry.family || !d.readable || versions.some(v => v.version === d.version)) continue;
+		versions.push(d.version === entry.version ? entry : d);
+	}
 	const at = versions.indexOf(entry);
 	return [versions[at + 1], entry, at > 0 ? versions[0] : null].filter(Boolean).map(d => d.id);
 }
@@ -194,7 +198,8 @@ function columnHeads(index, ids, datasets) {
 	return heads;
 }
 
-// Dropdown of every dataset, grouped by family; choosing one adds it as the rightmost column
+// Dropdown of every dataset, grouped by family; choosing one adds it as the rightmost column.
+// Datasets in a format this site cannot read are greyed out
 function addColumn(index, ids) {
 	const select = el("select", "control");
 	select.setAttribute("aria-label", "Add a dataset");
@@ -202,7 +207,11 @@ function addColumn(index, ids) {
 	for (const family of index.families) {
 		const group = el("optgroup");
 		group.label = family.label;
-		for (const d of index.datasets.filter(d => d.family === family.id)) group.append(new Option(d.label, d.id));
+		for (const d of index.datasets.filter(d => d.family === family.id)) {
+			const option = new Option(d.readable ? d.label : `${d.label} (${formatNote(d.formatVersion)})`, d.id);
+			option.disabled = !d.readable;
+			group.append(option);
+		}
 		select.append(group);
 	}
 	select.addEventListener("change", () => {
@@ -253,7 +262,8 @@ function saveSwitch(key, on) {
 	}
 }
 
-// Outside the perk trees in every dataset that has the perk and has perk groups (Vanilla has none: it does not count either way)
+// Outside the perk trees in every dataset that has the perk and has perk groups
+// (Vanilla before format 2 has none: it does not count either way)
 function isOutside(datasets, perks) {
 	const inTrees = perks.flatMap((perk, i) => perk && datasets[i].hasPerkGroups ? [datasets[i].isTreePerk(perk)] : []);
 	return inTrees.length > 0 && !inTrees.includes(true);

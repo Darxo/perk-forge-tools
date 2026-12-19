@@ -1,5 +1,5 @@
 // Shared setup of every page: dataset from the URL, header, footer, tooltips, detail panel, dropdown menus, errors
-import { loadIndex, pickDatasetId, loadDataset } from "./data.js";
+import { loadIndex, findDataset, pickDatasetId, loadDataset } from "./data.js";
 import { initTooltips } from "./tooltip.js";
 import { tooltipResolver } from "./perkview.js";
 import { fillHeader } from "./header.js";
@@ -23,6 +23,7 @@ export async function startPage({ tool = null, title = null, render }) {
 		const requested = new URLSearchParams(location.search).get("ds");
 		const ds = await loadDataset(index, pickDatasetId(index, requested ?? readLastDataset()));
 		rememberDataset(ds.entry.id);
+		if (requested && requested !== ds.entry.id) showDatasetInUrl(ds.entry.id);
 
 		document.title = [title, ds.entry.label, "Perk Forge"].filter(Boolean).join(" – ");
 		fillHeader(document.getElementById("site-header"), index, ds, tool);
@@ -31,9 +32,7 @@ export async function startPage({ tool = null, title = null, render }) {
 		initPanel(ds);
 
 		await render({ ds, index, main });
-		if (requested && requested !== ds.entry.id) {
-			main.prepend(el("p", "notice", `Dataset "${requested}" is not available. Showing ${ds.entry.label} instead.`));
-		}
+		if (requested && !findDataset(index, requested)) main.prepend(unavailableNotice(index, requested, ds));
 	} catch (error) {
 		showError(main, error);
 	}
@@ -54,6 +53,23 @@ export async function startMultiPage({ tool, title, render }) {
 	} catch (error) {
 		showError(main, error);
 	}
+}
+
+// The address names the dataset the page shows (an old ID's build, or the default); the rest of the URL stays
+function showDatasetInUrl(id) {
+	const url = new URL(location.href);
+	url.searchParams.set("ds", id);
+	history.replaceState(null, "", url);
+}
+
+// A requested dataset that is missing or that this site cannot read, and no build of its family and version fits.
+// (An old ID whose family and version has a readable build gets no notice: it shows that build, see findDataset)
+function unavailableNotice(index, requested, ds) {
+	const entry = index.datasets.find(d => d.id === requested);
+	const reason = entry
+		? `${entry.label} has format version ${entry.formatVersion}, which this site cannot read`
+		: `Dataset "${requested}" is not available`;
+	return el("p", "notice", `${reason}. Showing ${ds.entry.label} instead.`);
 }
 
 // Dropdown menus are <details class="dropdown"> (mod list, tier list menus): a click outside an open one closes it.

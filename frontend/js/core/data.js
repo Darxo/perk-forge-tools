@@ -3,24 +3,76 @@
 const DATA_ROOT = "data/";
 
 // Every format version ever published must stay readable (EXPORT_FORMAT.md, "Format Version")
-export const SUPPORTED_FORMATS = [1];
+export const SUPPORTED_FORMATS = [1, 2];
+
+// Defaults of fields newer formats added, for datasets of older formats (EXPORT_FORMAT.md, "perks.json")
+const DEFAULT_MAX_PERK_POINTS = 10;
+
+// The variant at the end of a dataset ID since format 2: <family>-<version>-<variant>, 8 hex characters
+const VARIANT_SUFFIX = /-[0-9a-f]{8}$/;
 
 export async function loadIndex() {
-	return fetchJson(DATA_ROOT + "datasets.json");
+	const index = await fetchJson(DATA_ROOT + "datasets.json");
+	prepareIndex(index);
+	return index;
 }
 
-// The requested dataset if it exists, else the newest dataset of the default family
+// Adds to every entry:
+// - readable: the site can read its format. Datasets it cannot read are listed, greyed out, and never picked automatically
+// - release: the label without the build, e.g. "Hardened 1.27.1"
+// - build: the build date, with the time if another build of the same family and version has the same date
+// - label: the release, plus the build if the family and version have several builds (variants)
+// datasets.json lists families in their order, each newest version first, and newest build first within a version
+function prepareIndex(index) {
+	for (const entry of index.datasets) {
+		entry.variant ??= null;
+		entry.readable = SUPPORTED_FORMATS.includes(entry.formatVersion);
+		entry.release = entry.label;
+	}
+	for (const entry of index.datasets) {
+		const builds = index.datasets.filter(d => sameRelease(d, entry));
+		const date = entry.generated.slice(0, 10);
+		const sharedDate = builds.some(d => d !== entry && d.generated.slice(0, 10) === date);
+		entry.build = sharedDate ? entry.generated.slice(0, 16).replace("T", " ") : date;
+		if (builds.length > 1) entry.label = `${entry.release} (${entry.build})`;
+	}
+}
+
+function sameRelease(a, b) {
+	return a.family === b.family && a.version === b.version;
+}
+
+// The newest dataset the site can read among those that pass test; null if none
+export function newestDataset(index, test = () => true) {
+	return index.datasets.find(d => d.readable && test(d)) ?? null;
+}
+
+// The dataset an ID names, if the site can read it. Else the newest readable build of the same family and version:
+// IDs before format 2 have no variant, and a rebuild of a release can get another one (EXPORT_FORMAT.md, "Datasets").
+// A share link's checksums then decide whether a tier list still fits. null if nothing fits
+export function findDataset(index, id) {
+	if (!id) return null;
+	const exact = index.datasets.find(d => d.id === id);
+	if (exact?.readable) return exact;
+	const release = id.replace(VARIANT_SUFFIX, "");
+	return newestDataset(index, d => `${d.family}-${d.version}` === release);
+}
+
+// The requested dataset (or its fallback, see findDataset), else the newest readable dataset of the default family,
+// else the newest readable one of any family
 export function pickDatasetId(index, requested) {
-	if (requested && index.datasets.some(d => d.id === requested)) return requested;
-	const fallback = index.datasets.find(d => d.family === index.defaultFamily) ?? index.datasets[0];
-	if (!fallback) throw new Error("datasets.json lists no datasets");
-	return fallback.id;
+	const found = findDataset(index, requested)
+		?? newestDataset(index, d => d.family === index.defaultFamily)
+		?? newestDataset(index);
+	if (found) return found.id;
+	if (!index.datasets.length) throw new Error("datasets.json lists no datasets");
+	throw new Error(`This site cannot read any dataset of datasets.json (it reads format versions ${SUPPORTED_FORMATS.join(", ")})`);
 }
 
 export async function loadDataset(index, id) {
 	const entry = index.datasets.find(d => d.id === id);
 	if (!entry) throw new Error(`Unknown dataset: ${id}`);
-	if (!SUPPORTED_FORMATS.includes(entry.formatVersion)) {
+	if (!entry.readable) {
 		throw new Error(`Dataset ${id} has format version ${entry.formatVersion}, which this site cannot read`);
 	}
 	return new Dataset(entry, await fetchJson(`${DATA_ROOT}${encodeURIComponent(id)}/perks.json`));
@@ -31,14 +83,16 @@ export class Dataset {
 		this.entry = entry;
 		this.gameVersion = raw.gameVersion;
 		this.generated = raw.generated;
-		this.mods = raw.mods ?? [];
+		this.mods = (raw.mods ?? []).map(mod => ({ neutral: false, ...mod }));	// neutral: format 2
 		this.perks = raw.perks ?? [];
 		this.perkGroups = raw.perkGroups ?? [];
 		this.perkGroupCategories = raw.perkGroupCategories ?? [];	// in the game's order; empty without Dynamic Perks
+		this.defaultPerkGroup = raw.defaultPerkGroup ?? null;	// format 2: the vanilla perk tree as a perk group
+		this.maxPerkPoints = raw.maxPerkPoints ?? DEFAULT_MAX_PERK_POINTS;	// format 2
 		this.tooltips = raw.tooltips ?? {};
 		this.perkById = new Map(this.perks.map(p => [p.id, p]));
 		this.groupById = new Map(this.perkGroups.map(g => [g.id, g]));
-		this.hasPerkGroups = this.perkGroups.length > 0;	// false for Vanilla and Legends
+		this.hasPerkGroups = this.perkGroups.length > 0;	// false for Vanilla datasets before format 2
 		this.images = raw.images ?? {};	// in-game path -> file in the shared image pool
 	}
 
