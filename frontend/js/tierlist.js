@@ -18,6 +18,7 @@ import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
 import { noteField, renderNote, noteIcon } from "./core/notes.js";
 import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, listFromHash, listToJson, listFromJson } from "./tierlist/share.js";
+import { fileName, download } from "./core/share.js";
 import { tierListPng, readableText, labelSize, LABEL_MAX } from "./tierlist/png.js";
 
 const SAVE_DELAY = 400;	// ms after the last change
@@ -230,13 +231,13 @@ class TierListPage {
 
 	exportJson() {
 		this.flush();
-		download(new Blob([listToJson(this.list)], { type: "application/json" }), `${fileName(this.list.title)}.json`);
+		download(new Blob([listToJson(this.list)], { type: "application/json" }), `${fileName(this.list.title, "tier-list")}.json`);
 	}
 
 	async savePng() {
 		this.flush();
 		try {
-			download(await tierListPng(this.list, this.ds), `${fileName(this.list.title)}.png`);
+			download(await tierListPng(this.list, this.ds), `${fileName(this.list.title, "tier-list")}.png`);
 		} catch (error) {
 			console.error(error);
 			this.setStatus("The picture could not be made.");
@@ -705,21 +706,6 @@ function setUrlList(id) {
 	url.searchParams.delete("new");
 	url.hash = "";
 	history.replaceState(null, "", url);
-}
-
-function fileName(title) {
-	return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "tier-list";
-}
-
-// Hands a blob to the browser as a download
-function download(blob, name) {
-	const link = el("a");
-	link.href = URL.createObjectURL(blob);
-	link.download = name;
-	document.body.append(link);
-	link.click();
-	link.remove();
-	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 // Tier label colors: background as chosen, text dark or light (same choice as in the PNG)
