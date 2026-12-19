@@ -1,5 +1,7 @@
-// Searching and filtering perks. Shared by the Perk Browser and the Tier List pool.
+// Searching and filtering perks and perk groups. Shared by every page with a perk search.
 // Sections and requirements come from the description structure of Reforged and Hardened, found by label text, not by colour.
+// A perk's search text also holds the perk group lines its description shows (core/perkview.js, groupList): "Unstoppable
+// (Tier 1)", or "Tier 3" for the default perk group. A search for "tier 7" finds the perks on tier 7 (searchTerms)
 import { plainText } from "./bbcode.js";
 
 export const OUTSIDE = "outside";	// group filter: perks outside the perk trees
@@ -9,6 +11,7 @@ export const ANY = "any";	// requirement filter: any "Requires:" line
 const SECTIONS = ["Active", "Passive", "One-Time Effect"];
 const SECTION_LINE = /^\s*(Active|Passive|One-Time Effect):\s*$/gm;
 const REQUIRES_LINE = /^\s*Requires:\s*(.+?)\s*$/m;
+const SEARCH_TERM = /tier\s+\d+|\S+/g;	// "tier 7" stays one term: as two words, "7" would match any 7 in a description
 
 export class PerkIndex {
 	constructor(ds) {
@@ -19,7 +22,7 @@ export class PerkIndex {
 			const text = plainText(perk.description);
 			const requirement = text.match(REQUIRES_LINE)?.[1] ?? null;
 			this.facts.set(perk.id, {
-				search: `${perk.name}\n${text}`.toLowerCase().replace(/\s+/g, " "),
+				search: searchText(perk.name, text, ...groupLines(ds, perk)),
 				sections: new Set(Array.from(text.matchAll(SECTION_LINE), m => m[1])),
 				requirement,
 			});
@@ -41,18 +44,29 @@ export class PerkIndex {
 			...Array.from(this.groupLabels, ([value, label]) => ({ value, label })),
 			{ value: OUTSIDE, label: "Outside the perk trees" },
 		] : [];
+		this.groupSearch = new Map(ds.perkGroups.filter(g => g.name).map(group =>
+			[group.id, searchText(this.groupLabels.get(group.id) ?? group.name, plainText(group.description ?? ""))]));
 	}
 
 	// filter: { query, group, section, requirement }; empty values match every perk
 	matcher({ query = "", group = "", section = "", requirement = "" }) {
-		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+		const terms = searchTerms(query);
 		return perk => {
 			const facts = this.facts.get(perk.id);
 			if (!facts) return false;
 			if (group === OUTSIDE ? this.ds.isTreePerk(perk) : group && !perk.perkGroups.includes(group)) return false;
 			if (section && !facts.sections.has(section)) return false;
 			if (!requirementMatches(facts.requirement, requirement)) return false;
-			return words.every(word => facts.search.includes(word));
+			return terms.every(term => facts.search.includes(term));
+		};
+	}
+
+	// Named perk groups by name and description
+	groupMatcher(query) {
+		const terms = searchTerms(query);
+		return group => {
+			const search = this.groupSearch.get(group.id);
+			return search != null && terms.every(term => search.includes(term));
 		};
 	}
 
@@ -73,6 +87,25 @@ export class PerkIndex {
 		if (rest.length) sections.push([sections.length ? "Special" : "Perk groups", rest]);
 		return sections;
 	}
+}
+
+// Lower case, any run of white space as one space: the form searchTerms() looks for
+function searchText(...parts) {
+	return parts.join("\n").toLowerCase().replace(/\s+/g, " ");
+}
+
+function searchTerms(query) {
+	return (query.toLowerCase().match(SEARCH_TERM) ?? []).map(term => term.replace(/\s+/g, " "));
+}
+
+// The perk group lines of a perk's description, as core/perkview.js writes them (groupList)
+function groupLines(ds, perk) {
+	return ds.groupsOf(perk).filter(g => g.name).flatMap(group => {
+		const row = group.tree.findIndex(tier => tier.includes(perk.id));
+		const tier = row >= 0 ? `Tier ${row + 1}` : null;
+		if (group.id === ds.defaultPerkGroup) return tier ? [tier] : [];
+		return [tier ? `${group.name} (${tier})` : group.name];
+	});
 }
 
 function requirementMatches(value, wanted) {
