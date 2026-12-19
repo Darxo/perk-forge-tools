@@ -143,6 +143,14 @@ body.panel-open { padding-right: 24rem; }
 .list-meta { color: var(--ink-dim); }
 .list-empty { margin: 0; color: var(--ink-dim); }
 
+/* Sharing in a toolbar (tier list, build): link status, link length, the JSON menu */
+.toolbar-spacer { flex: 1; }
+.json-menu .list-popup { left: auto; right: 0; }
+.menu-actions { display: flex; flex-direction: column; gap: .3rem; padding: .5rem; }
+.link-length { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.link-length.too-long { color: var(--warn); font-weight: bold; }
+.link-status { color: var(--text-dim); font-size: .85rem; }
+
 /* Title and author of a saved item, edited in place on the dark page */
 .title-input, .author-input {
 	padding: .1rem 0;
