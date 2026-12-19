@@ -115,11 +115,11 @@ export function takenLeaving(ds, build, groupId) {
 	return build.taken.filter(id => !after.entries.has(id));
 }
 
-// Turns the group off; taken perks that would leave the tree stay as free lancers on the tier they had
+// Turns the group off; taken perks that leave the tree with it are refunded. Free lancers and perks of other active
+// groups stay, and so stays taken what they give (takenLeaving leaves them out)
 export function turnOffGroup(ds, build, groupId) {
-	const before = deriveTree(ds, build);
-	const keep = takenLeaving(ds, build, groupId).map(id => ({ perk: id, tier: before.entries.get(id).tier }));
-	build.freeLancers = [...build.freeLancers, ...keep];
+	const refunded = new Set(takenLeaving(ds, build, groupId));
+	build.taken = build.taken.filter(id => !refunded.has(id));
 	build.groups = build.groups.filter(g => g !== groupId);
 }
 

@@ -97,8 +97,17 @@
 	.plan-info-key { grid-column: auto; }
 }
 
-/* Detail panel extension: state banner, tier, free lancer */
-.plan-panel { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--parchment-edge); font-size: .95rem; }
+/* Detail panel extension: state banner, tier, free lancer. Lines of one look between perk and extension, below the banner,
+   and between extension and the panel's "Copy link to this perk" */
+.plan-panel {
+	margin-top: 1rem;
+	padding: .75rem 0 1rem;
+	border-top: 1px solid var(--parchment-edge);
+	border-bottom: 1px solid var(--parchment-edge);
+	font-size: .95rem;
+}
+.plan-panel + .panel-link { margin-top: .75rem; }
+.plan-rule { margin: .75rem 0; border: 0; border-top: 1px solid var(--parchment-edge); }
 .plan-state {
 	display: flex;
 	align-items: center;
@@ -122,6 +131,19 @@
 .plan-panel-row > :first-child { min-width: 6.5rem; }
 .plan-panel-hint { margin: .2rem 0 .4rem; color: var(--ink-dim); font-size: .85rem; font-style: italic; }
 .plan-tiers .control { padding: .15rem .5rem; }
+/* A free lancer's perk groups, each with Add or Remove; active ones in bold */
+.plan-panel-label { margin: .7rem 0 .2rem; font-weight: bold; }
+.plan-groups { margin: 0 0 .4rem; padding: 0; list-style: none; }
+.plan-groups li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .15rem 0;
+	border-bottom: 1px solid #0001;
+}
+.plan-groups li.is-active { font-weight: bold; }
+.plan-groups .control { padding: .1rem .5rem; }
 
 /* Chooser: fixed on the right; the detail panel (z-index 500) covers it while open */
 .chooser {

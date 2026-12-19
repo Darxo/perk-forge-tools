@@ -300,7 +300,7 @@ class PlannerPage {
 				model.toggleTaken(this.build, perk.id);
 				this.changed();
 			}),
-		]));
+		]), el("hr", "plan-rule"));
 
 		const tiers = Array.from({ length: model.ROWS }, (_, i) => [String(i + 1), String(i + 1)]);
 		const tierSwitch = switchButtons(tiers, String(entry.tier), value => {
@@ -319,10 +319,37 @@ class PlannerPage {
 			if (this.analysis.lancers.find(lancer => lancer.perk === perk.id)?.free) {
 				box.append(el("p", "plan-panel-hint", "Removable for free: an active perk group gives it on the same or a lower tier."));
 			}
+			const groups = this.lancerGroups(perk);
+			if (groups) box.append(el("p", "plan-panel-label", "Its perk groups"), groups);
 		} else {
 			box.append(el("p", "plan-panel-hint", "Choosing another tier makes it a free lancer on that tier."));
 		}
 		return box;
+	}
+
+	// A free lancer's named perk groups (the default group left out: it holds every perk), each with the perk's tier in it and
+	// a button: "Add" and "Remove" turn the group on or off as in the chooser. The perk stays a free lancer either way:
+	// once a group gives it, "Remove" on the free lancer row ends that (shown as "removable for free")
+	lancerGroups(perk) {
+		const groups = this.ds.groupsOf(perk).filter(group => group.name && group.id !== this.ds.defaultPerkGroup);
+		if (!groups.length) return null;
+		const list = el("ul", "plan-groups");
+		for (const group of groups) {
+			const active = this.build.groups.includes(group.id);
+			const tier = model.tierInGroup(group, perk.id);
+			const label = el("span", null, this.groupName(group));
+			if (tier != null) label.append(` (Tier ${tier})`);
+			list.append(el("li", active ? "is-active" : null, [
+				label,
+				active
+					? button("Remove", () => this.toggleGroup(group.id))
+					: button("Add", () => {
+						model.turnOnGroup(this.build, group.id);
+						this.changed();
+					}),
+			]));
+		}
+		return list;
 	}
 
 	// Removing an unlocked free lancer that no active group gives asks first: the perk leaves the tree
@@ -451,7 +478,8 @@ class PlannerPage {
 		}
 	}
 
-	// Turns a group on, or off if it is active; turning off asks first if unlocked perks would leave the tree
+	// Turns a group on, or off if it is active; turning off asks first if unlocked perks would leave the tree (they are
+	// refunded; free lancers and perks another active group gives stay)
 	async toggleGroup(groupId) {
 		if (!this.build.groups.includes(groupId)) {
 			model.turnOnGroup(this.build, groupId);
@@ -464,10 +492,10 @@ class PlannerPage {
 			const names = leaving.map(id => this.ds.perkById.get(id)?.name ?? id).join(", ");
 			const choice = await choose({
 				title: `Turn off ${label}?`,
-				text: `These unlocked perks would leave the tree: ${names}. They can stay as free lancers, on the tier they have now.`,
-				choices: [{ value: "keep", label: "Turn off, keep them as free lancers" }],
+				text: `These unlocked perks would leave the tree and be refunded: ${names}.`,
+				choices: [{ value: "off", label: "Turn off and refund" }],
 			});
-			if (choice !== "keep") return;
+			if (choice !== "off") return;
 		}
 		model.turnOffGroup(this.ds, this.build, groupId);
 		this.changed();
