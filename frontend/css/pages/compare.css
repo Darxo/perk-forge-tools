@@ -38,6 +38,7 @@
 .compare-head .mods-menu > summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .compare-remove { padding: 0 .45rem; line-height: 1.4; }
 
+.compare-empty { text-align: center; }	/* no row to show: "No perk has a checked status." and the like */
 .compare-row { margin-bottom: 1rem; }
 .compare-cell > .perk-card { height: 100%; }	/* the cards of a row end at the same line */
 .compare-missing {

@@ -92,7 +92,7 @@ startMultiPage({
 		const outsideList = el("div", "compare-list");
 		const outsideSummary = el("summary");
 		const outsideSection = el("details", "compare-outside", [outsideSummary, outsideList]);
-		const empty = el("p", "status");
+		const empty = el("p", "status compare-empty");
 		view.append(empty, list, outsideSection);
 
 		const filters = new Map(STATUSES.map(status => [status.id, statusFilter(status)]));
