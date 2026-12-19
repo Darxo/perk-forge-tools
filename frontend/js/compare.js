@@ -1,8 +1,9 @@
 // Compare: 2 or 3 datasets side by side, one row per perk, filtered by status: missing, different or equal (FRONTEND_PLAN.md, "Compare").
 // ?ds=<id>,<id>[,<id>] in column order. A single ID (navigation links carry the current dataset) builds the default columns:
-// the next older version of its family, the dataset, the newest version of its family. &perk=<id> scrolls to that perk.
+// the dataset, then the newest dataset of its family (itself if it is the newest; never a single column). &perk=<id>
+// scrolls to that perk.
 import { startMultiPage } from "./core/page.js";
-import { loadDataset, findDataset } from "./core/data.js";
+import { loadDataset, findDataset, newestDataset } from "./core/data.js";
 import { initTooltips } from "./core/tooltip.js";
 import { perkCard, tooltipResolver } from "./core/perkview.js";
 import { datasetSwitcher, modList, formatNote } from "./core/header.js";
@@ -159,17 +160,12 @@ function readColumns(index, fallbackId) {
 	return { ids, unknown };
 }
 
-// Old to new: the next older version of its family, the dataset, the newest version of its family (skipping any between).
-// One build per version: the dataset itself for its own version, else the newest readable build. The only version of its family stays alone
+// Two columns: the dataset left, the newest readable dataset of its family right (newest version, newest build). Already
+// the newest: itself on the right too. Nothing differs then, but two columns invite choosing another dataset in one of them
 function defaultColumns(index, id) {
 	const entry = index.datasets.find(d => d.id === id);
-	const versions = [];	// newest first
-	for (const d of index.datasets) {
-		if (d.family !== entry.family || !d.readable || versions.some(v => v.version === d.version)) continue;
-		versions.push(d.version === entry.version ? entry : d);
-	}
-	const at = versions.indexOf(entry);
-	return [versions[at + 1], entry, at > 0 ? versions[0] : null].filter(Boolean).map(d => d.id);
+	const newest = newestDataset(index, d => d.family === entry.family) ?? entry;
+	return [entry.id, newest.id];
 }
 
 // Relative link: only the query changes. Commas stay readable
