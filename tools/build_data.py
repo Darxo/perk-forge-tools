@@ -18,14 +18,18 @@ LINE = re.compile(rb"PERKEXPORT (\d+) (\d+) (\d+) (\d+) ([^<]*)")
 FORMAT_VERSION = 2  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
 LINK = re.compile(r"\[(?:img)?tooltip=([^\]]+)\]")
 
-# Main mods in priority order: the first one installed names the dataset family.
-# "vanilla" is registered by Modern Hooks itself, so it is always present and acts as the fallback.
-FAMILIES = [
+# Families as (id, label, versionFrom) in priority order: the first family whose versionFrom mod is installed names the
+# dataset, and that mod's version is the dataset version. Read from families.json next to this script if present (so a
+# setup of your own needs no code change), else BUILT_IN_FAMILIES. "vanilla" is always built in and last: Modern Hooks
+# registers it itself, so it is always present and acts as the fallback; its version is the game version.
+# A family's id is part of every dataset ID: never change it once datasets of that family exist
+FAMILIES_FILE = Path(__file__).with_name("families.json")
+BUILT_IN_FAMILIES = [
     ("hardened", "Hardened", "mod_hardened"),
     ("reforged", "Reforged", "mod_reforged"),
     ("legends", "Legends", "mod_legends"),
-    ("vanilla", "Vanilla", "vanilla"),
 ]
+VANILLA = ("vanilla", "Vanilla", "vanilla")
 DEFAULT_FAMILY = "vanilla"  # site default on the first build: the unmodded game is the neutral entry point
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
@@ -167,14 +171,39 @@ def version_key(version):
     return numbers, pre == "", pre
 
 
-def family_rank(family):
-    """Known families in FAMILIES order, then others by name."""
-    order = [f for f, _, _ in FAMILIES]
+def family_rank(family, families):
+    """Known families in priority order, then others by name."""
+    order = [f for f, _, _ in families]
     return (order.index(family), "") if family in order else (len(order), family)
 
 
 def safe_family(name):
     return UNSAFE.sub("-", name.lower()).strip("-")
+
+
+def load_families(path=FAMILIES_FILE):
+    """The families in priority order as (id, label, versionFrom), vanilla last: from families.json if present,
+    else BUILT_IN_FAMILIES. The file: {"families": [{"id": ..., "label": ..., "versionFrom": <mod ID>}, ...]}"""
+    if not path.is_file():
+        return BUILT_IN_FAMILIES + [VANILLA]
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Cannot read {path}: {error}")
+    if not isinstance(raw, dict) or not isinstance(raw.get("families"), list):
+        raise SystemExit(f'{path}: expected {{"families": [...]}}')
+    families = []
+    for entry in raw["families"]:
+        fields = tuple(entry.get(key) if isinstance(entry, dict) else None for key in ("id", "label", "versionFrom"))
+        if not all(isinstance(value, str) and value for value in fields):
+            raise SystemExit(f"{path}: every family needs the texts id, label and versionFrom: {entry}")
+        family = fields[0]
+        if family != safe_family(family):
+            raise SystemExit(f"{path}: family id '{family}' may only contain a-z 0-9 . _ -")
+        if family == VANILLA[0] or family in (f for f, _, _ in families):
+            raise SystemExit(f"{path}: family id '{family}' is built in or listed twice")
+        families.append(fields)
+    return families + [VANILLA]
 
 
 def is_neutral(mod_id):
@@ -188,19 +217,19 @@ def setup_variant(mods):
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:VARIANT_LENGTH]
 
 
-def dataset_identity(mods, game_version, variant, args):
-    labels = {f: label for f, label, _ in FAMILIES}
-    main_mod = {f: mod_id for f, _, mod_id in FAMILIES}
+def dataset_identity(mods, game_version, variant, args, families):
+    labels = {f: label for f, label, _ in families}
+    version_from = {f: mod_id for f, _, mod_id in families}
     versions = {m["id"]: m["version"] for m in mods}
 
     if args.family:
         family = safe_family(args.family)
     else:
-        family = next((f for f, _, mod_id in FAMILIES if mod_id in versions), "vanilla")
-    if family == "vanilla":
+        family = next((f for f, _, mod_id in families if mod_id in versions), VANILLA[0])
+    if family == VANILLA[0]:
         version = args.version or game_version  # the "vanilla" mod entry has it reshaped (1.5.1-7)
     else:
-        version = args.version or versions.get(main_mod.get(family))
+        version = args.version or versions.get(version_from.get(family))
     if not version:
         raise SystemExit(f"No version known for family '{family}': pass --version")
 
@@ -241,7 +270,7 @@ def read_index(site):
     return json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
 
 
-def register_dataset(site, dataset, generated, default_family=None):
+def register_dataset(site, dataset, generated, families, default_family=None):
     """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index.
 
     defaultFamily: default_family if given; else the one already in datasets.json (set by hand or an earlier run),
@@ -265,13 +294,13 @@ def register_dataset(site, dataset, generated, default_family=None):
     # Stable sorts, last one first: grouped by family, newest version first, newest build first among variants of a version
     datasets.sort(key=lambda d: d["generated"], reverse=True)
     datasets.sort(key=lambda d: version_key(d["version"]), reverse=True)
-    datasets.sort(key=lambda d: family_rank(d["family"]))
+    datasets.sort(key=lambda d: family_rank(d["family"], families))
 
-    families = sorted({d["family"] for d in datasets}, key=family_rank)
-    default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, families[0]) if f in families)
+    present = sorted({d["family"] for d in datasets}, key=lambda f: family_rank(f, families))
+    default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, present[0]) if f in present)
     index = {
         "defaultFamily": default,
-        "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in families],
+        "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in present],
         "datasets": datasets,
     }
     write_json(site / "datasets.json", index)
@@ -299,7 +328,8 @@ def main():
     for mod in mods:
         mod["neutral"] = is_neutral(mod["id"])
     game_version = meta.get("gameVersion")
-    dataset = dataset_identity(mods, game_version, setup_variant(mods), args)
+    families = load_families()
+    dataset = dataset_identity(mods, game_version, setup_variant(mods), args, families)
 
     # Checked before anything is written: the wanted default family must have a dataset after this build
     default_family = safe_family(args.default_family) if args.default_family else None
@@ -375,7 +405,7 @@ def main():
     if target_dir.exists():
         shutil.rmtree(target_dir)  # also removes the gfx/ folder of the old per-dataset layout
     staging.rename(target_dir)
-    index = register_dataset(args.site, dataset, generated, default_family)
+    index = register_dataset(args.site, dataset, generated, families, default_family)
     pruned = prune_pool(args.site, index)
 
     errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}

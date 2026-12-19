@@ -1,0 +1,7 @@
+{
+	"families": [
+		{ "id": "hardened", "label": "Hardened", "versionFrom": "mod_hardened" },
+		{ "id": "reforged", "label": "Reforged", "versionFrom": "mod_reforged" },
+		{ "id": "legends", "label": "Legends", "versionFrom": "mod_legends" }
+	]
+}
