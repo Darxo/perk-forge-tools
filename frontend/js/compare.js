@@ -17,9 +17,10 @@ import { summaryStrip } from "./compare/summary.js";
 const MAX_COLUMNS = 3;
 const HIGHLIGHT_KEY = "perkforge.compare.highlight";
 const SUMMARY_KEY = "perkforge.compare.summary";
+const STATUS_KEY = "perkforge.compare.status.";	// + status ID, in sessionStorage
 
 // Row status, the first that applies: a dataset lacks the perk; the present perks differ; all equal.
-// checked: the default of its checkbox; not remembered, every visit starts with it
+// checked: the default of its checkbox; changes are remembered for the session only (statusFilter)
 const STATUSES = [
 	{ id: "missing", label: "Missing", checked: true },
 	{ id: "different", label: "Different", checked: true },
@@ -217,10 +218,14 @@ function addColumn(index, ids) {
 }
 
 // Checkbox of one row status; its label text gets the count of matching rows
-function statusFilter({ label, checked }) {
+// Remembered for the session (sessionStorage): switching a column loads the page anew and keeps them; a new tab starts
+// with the defaults, so an unticked Different never hides differences for good
+function statusFilter({ id, label, checked }) {
+	const key = STATUS_KEY + id;
 	const box = el("input");
 	box.type = "checkbox";
-	box.checked = checked;
+	box.checked = readSwitch(key, checked, "sessionStorage");
+	box.addEventListener("change", () => saveSwitch(key, box.checked, "sessionStorage"));
 	const text = document.createTextNode(label);
 	return { box, text, label, element: el("label", "compare-toggle", [box, text]) };
 }
@@ -240,19 +245,20 @@ function bodyToggle(label, className, key, fallback) {
 	return el("label", "compare-toggle", [box, label]);
 }
 
-// The fallback unless switched; storage may be disabled (private modes, settings)
-function readSwitch(key, fallback) {
+// The fallback unless switched; storage may be disabled (private modes, settings), so even reaching it is tried.
+// area: "localStorage" (remembered) or "sessionStorage" (for the session)
+function readSwitch(key, fallback, area = "localStorage") {
 	try {
-		const value = localStorage.getItem(key);
+		const value = window[area].getItem(key);
 		return value === null ? fallback : value === "1";
 	} catch {
 		return fallback;
 	}
 }
 
-function saveSwitch(key, on) {
+function saveSwitch(key, on, area = "localStorage") {
 	try {
-		localStorage.setItem(key, on ? "1" : "0");
+		window[area].setItem(key, on ? "1" : "0");
 	} catch {
 		// not remembered; the next visit starts with the default
 	}
