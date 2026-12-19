@@ -113,7 +113,8 @@ function switchDataset(id) {
 	location.assign(url);
 }
 
-// "Game 1.5.2.3 · 13 mods" (DLCs add no perks: only the popup lists them, apart from the mods).
+// "13 Mods" (short: Compare shows it in every column head); the game version and the DLCs are in the popup only (DLCs add
+// no perks: the popup lists them apart from the mods).
 // The mods table: main mods, the other mods, then (format 2) the mod hash, the dataset's variant, computed from the game
 // and every mod above it; below it, dimmed, the neutral mods, which never change perks and are not part of the hash.
 // Also in the column heads of Compare. A dropdown: page.js closes it on a click outside
@@ -153,10 +154,7 @@ export function modList(ds) {
 	if (vanilla || dlcs.length) popup.append(el("div", "mods-title", "Base game"), base);
 	popup.append(el("div", "mods-title", `Mods (${count})`), modTable.rows.length ? modTable : el("p", "mods-none", "None"));
 
-	const label = [
-		gameVersion ? `Game ${gameVersion}` : null,
-		`${count} ${count === 1 ? "mod" : "mods"}`,
-	].filter(Boolean).join(" · ");
+	const label = `${count} ${count === 1 ? "Mod" : "Mods"}`;
 	return el("details", "mods-menu dropdown", [el("summary", null, label), popup]);
 }
 
