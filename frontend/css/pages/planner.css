@@ -76,6 +76,7 @@
 }
 .badge { color: var(--text); text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .badge-warn { color: var(--warn); font-weight: bold; }
+body.tree-locked .badge-lancer { display: none; }	/* "Lock tree" is for playing along: where a perk comes from no longer matters */
 .badge-note {	/* a perk note: a gold dot, as in the tier list */
 	align-self: center;
 	width: 8px;

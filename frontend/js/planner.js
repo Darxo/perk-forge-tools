@@ -143,7 +143,7 @@ class PlannerPage {
 				tile.classList.toggle("is-taken", taken.has(id));
 				tile.classList.toggle("is-selected", id === selected);
 				const badges = [];
-				if (this.tree.entries.get(id).freeLancer != null) badges.push(el("span", "badge", FREE_LANCER_MARK));
+				if (this.tree.entries.get(id).freeLancer != null) badges.push(el("span", "badge badge-lancer", FREE_LANCER_MARK));
 				if (unreachable.has(id)) badges.push(el("span", "badge badge-warn", WARNING_MARK));
 				if (this.build.perkNotes[id]) badges.push(el("span", "badge badge-note"));
 				if (badges.length) tile.append(el("span", "perk-badges", badges));
