@@ -27,6 +27,7 @@ import { analyze } from "./planner/analysis.js";
 import * as storage from "./planner/storage.js";
 import { choose } from "./planner/dialog.js";
 import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, buildFromHash, buildToJson, buildFromJson } from "./planner/share.js";
+import { perkTreePng } from "./planner/png.js";
 import { fileName, download } from "./core/share.js";
 
 const TABS = [["groups", "Perk groups"], ["perks", "Perks"]];
@@ -339,6 +340,7 @@ class PlannerPage {
 			button("Copy link", () => this.copyLink()),
 			this.linkLength,
 			jsonMenu,
+			button("Save as PNG", () => this.savePng()),
 		]);
 	}
 
@@ -392,7 +394,7 @@ class PlannerPage {
 		location.assign(`${datasetUrl("planner.html", this.ds.entry.id)}&new`);
 	}
 
-	// Sharing (like the Tier List Maker's): the link with its length, JSON export and import
+	// Sharing (like the Tier List Maker's): the link with its length, JSON export and import, the PNG
 
 	async copyLink() {
 		this.flush();
@@ -443,6 +445,17 @@ class PlannerPage {
 	exportJson() {
 		this.flush();
 		download(new Blob([buildToJson(this.build)], { type: "application/json" }), `${fileName(this.build.title, "perk-tree")}.json`);
+	}
+
+	async savePng() {
+		this.flush();
+		try {
+			const png = await perkTreePng(this.build, this.ds, this.tree, this.analysis, group => this.groupLabel(group));
+			download(png, `${fileName(this.build.title, "perk-tree")}.png`);
+		} catch (error) {
+			console.error(error);
+			this.setStatus("The picture could not be made.");
+		}
 	}
 
 	// Saves the file's build as a new entry and opens it with its own dataset (the current one if that is not hosted)
