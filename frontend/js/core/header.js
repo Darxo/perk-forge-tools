@@ -3,9 +3,6 @@ import { TOOLS, toolUrl } from "./tools.js";
 import { newestDataset } from "./data.js";
 import { el } from "./dom.js";
 
-// Shown first and in bold among the mods
-const MAIN_MODS = ["mod_hardened", "mod_reforged", "mod_legends"];
-
 // The base game and its DLCs, which Modern Hooks registers like mods: "vanilla" and one "dlc_*" entry per owned DLC
 const isOfficial = mod => mod.id === "vanilla" || mod.id.startsWith("dlc_");
 
@@ -115,15 +112,17 @@ function switchDataset(id) {
 
 // "13 Mods" (short: Compare shows it in every column head); the game version and the DLCs are in the popup only (DLCs add
 // no perks: the popup lists them apart from the mods).
-// The mods table: main mods, the other mods, then (format 2) the mod hash, the dataset's variant, computed from the game
-// and every mod above it; below it, dimmed, the neutral mods, which never change perks and are not part of the hash.
+// The mods table: main mods (the families' versionFrom mods from datasets.json, first and in bold), the other mods, then
+// (format 2) the mod hash, the dataset's variant, computed from the game and every mod above it; below it, dimmed, the
+// neutral mods, which never change perks and are not part of the hash.
 // Also in the column heads of Compare. A dropdown: page.js closes it on a click outside
 export function modList(ds) {
 	const vanilla = ds.mods.find(m => m.id === "vanilla");
 	const dlcs = ds.mods.filter(m => m.id.startsWith("dlc_"));
-	const others = ds.mods.filter(m => !isOfficial(m) && !MAIN_MODS.includes(m.id));
+	const mainMods = ds.entry.mainMods;
+	const others = ds.mods.filter(m => !isOfficial(m) && !mainMods.includes(m.id));
 	const mods = [
-		...ds.mods.filter(m => MAIN_MODS.includes(m.id)).sort((a, b) => MAIN_MODS.indexOf(a.id) - MAIN_MODS.indexOf(b.id)),
+		...ds.mods.filter(m => mainMods.includes(m.id)).sort((a, b) => mainMods.indexOf(a.id) - mainMods.indexOf(b.id)),
 		...others.filter(m => !m.neutral),
 	];
 	const neutral = others.filter(m => m.neutral);
@@ -137,7 +136,7 @@ export function modList(ds) {
 	for (const dlc of dlcs) base.append(modRow(dlc.name.replace(/^DLC:\s*/, ""), "", null));
 
 	const modTable = el("table");
-	for (const mod of mods) modTable.append(modRow(mod.name, mod.version, MAIN_MODS.includes(mod.id) ? "main-mod" : null));
+	for (const mod of mods) modTable.append(modRow(mod.name, mod.version, mainMods.includes(mod.id) ? "main-mod" : null));
 	if (hash) {
 		const row = modRow("Mod Hash", hash, mods.length ? "mod-hash first" : "mod-hash");
 		row.title = "Computed from the game and the mods above with their versions; names this mod setup in the dataset ID";

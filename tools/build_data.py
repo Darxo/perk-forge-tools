@@ -280,6 +280,11 @@ def register_dataset(site, dataset, generated, families, default_family=None):
 
     labels = {f["id"]: f["label"] for f in index.get("families", [])}
     labels.setdefault(dataset["family"], dataset["familyLabel"])
+    # versionFrom per family, for the website (main mods in the mod list; later: finding a family from a mod list): from
+    # the family list, else kept from datasets.json (a family built with --family only); null for vanilla, whose version
+    # is the game version
+    version_from = {f["id"]: f.get("versionFrom") for f in index.get("families", [])}
+    version_from.update({f: mod_id for f, _, mod_id in families if f != VANILLA[0]})
 
     datasets = [d for d in index.get("datasets", []) if d["id"] != dataset["id"]]
     datasets.append({
@@ -300,7 +305,7 @@ def register_dataset(site, dataset, generated, families, default_family=None):
     default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, present[0]) if f in present)
     index = {
         "defaultFamily": default,
-        "families": [{"id": f, "label": labels.get(f, f.capitalize())} for f in present],
+        "families": [{"id": f, "label": labels.get(f, f.capitalize()), "versionFrom": version_from.get(f)} for f in present],
         "datasets": datasets,
     }
     write_json(site / "datasets.json", index)

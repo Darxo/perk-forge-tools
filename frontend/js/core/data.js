@@ -25,9 +25,15 @@ export async function loadIndex() {
 //   the date alone for format 1, which has no variant
 // - label: the release, plus the variant in brackets if the family and version have several builds, "Hardened 1.27.1
 //   (36ae226d)": the hash says what the dataset holds, a date only when this site built it (format 1: the date)
+// - mainMods: the versionFrom mod of every family, in the families' order (the mod list shows them first, highlighted);
+//   shared by all entries. datasets.json before format 2 has no versionFrom: none are highlighted then
 // datasets.json lists families in their order, each newest version first, and newest build first within a version
 function prepareIndex(index) {
+	index.families ??= [];
+	for (const family of index.families) family.versionFrom ??= null;
+	const mainMods = index.families.map(f => f.versionFrom).filter(Boolean);
 	for (const entry of index.datasets) {
+		entry.mainMods = mainMods;
 		entry.variant ??= null;
 		entry.readable = SUPPORTED_FORMATS.includes(entry.formatVersion);
 		entry.release = entry.label;
