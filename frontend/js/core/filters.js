@@ -1,4 +1,4 @@
-// Searching and filtering perks and perk groups. Shared by every page with a perk search.
+// Searching and filtering perks. Shared by every page with a perk search.
 // Sections and requirements come from the description structure of Reforged and Hardened, found by label text, not by colour.
 // A perk's search text also holds the perk group lines its description shows (core/perkview.js, groupList): "Unstoppable
 // (Tier 1)", or "Tier 3" for the default perk group. A search for "tier 7" finds the perks on tier 7 (searchTerms)
@@ -44,8 +44,6 @@ export class PerkIndex {
 			...Array.from(this.groupLabels, ([value, label]) => ({ value, label })),
 			{ value: OUTSIDE, label: "Outside the perk trees" },
 		] : [];
-		this.groupSearch = new Map(ds.perkGroups.filter(g => g.name).map(group =>
-			[group.id, searchText(this.groupLabels.get(group.id) ?? group.name, plainText(group.description ?? ""))]));
 	}
 
 	// filter: { query, group, section, requirement }; empty values match every perk
@@ -58,15 +56,6 @@ export class PerkIndex {
 			if (section && !facts.sections.has(section)) return false;
 			if (!requirementMatches(facts.requirement, requirement)) return false;
 			return terms.every(term => facts.search.includes(term));
-		};
-	}
-
-	// Named perk groups by name and description
-	groupMatcher(query) {
-		const terms = searchTerms(query);
-		return group => {
-			const search = this.groupSearch.get(group.id);
-			return search != null && terms.every(term => search.includes(term));
 		};
 	}
 

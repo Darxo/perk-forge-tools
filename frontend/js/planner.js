@@ -17,7 +17,7 @@ import { analyze } from "./planner/analysis.js";
 import * as storage from "./planner/storage.js";
 import { choose } from "./planner/dialog.js";
 
-const TABS = [["perks", "Perks"], ["groups", "Perk groups"]];
+const TABS = [["groups", "Perk groups"], ["perks", "Perks"]];
 const PREF_DEFAULTS = { tab: "groups", locked: false, showWarnings: true, showAnalysis: true };
 // The tier order is always checked; "Show warnings" hides the result. Kept apart, to come back as the checkbox
 // "Enforce tier order" once there are other warnings to show
@@ -386,12 +386,18 @@ class PlannerPage {
 		return el("div", "chooser-tab", [search, list, outsideSection]);
 	}
 
-	// The named perk groups under their categories, as in the Trees view: name, then its perks by tier and name in one run
+	// The named perk groups under their categories, as in the Trees view: name, then its perks by tier and name in one run.
+	// The search works like the Perk Browser's Trees view: it searches the perks, and shows the groups with at least one
+	// matching perk (a category without such a group hides its heading). Matching perks are not marked: the goal is the group
 	groupsTab() {
 		const box = el("div", "chooser-tab");
 		this.groupRows = [];
+		const sections = [];
 		for (const [heading, groups] of this.perkIndex.groupSections()) {
-			box.append(el("h3", "chooser-heading", heading));
+			const headingNode = el("h3", "chooser-heading", heading);
+			const rows = [];
+			sections.push({ heading: headingNode, rows });
+			box.append(headingNode);
 			for (const group of groups) {
 				const name = el("div", "chooser-group-name");
 				if (this.ds.gfx(group.icon)) name.append(image(this.ds, group.icon, "", "group-icon"));
@@ -406,10 +412,27 @@ class PlannerPage {
 				const row = el("div", "chooser-group", [name, perks]);
 				row.dataset.groupRow = group.id;
 				box.append(row);
+				rows.push(row);
 				this.groupRows.push({ group, row });
 			}
 		}
-		if (!this.groupRows.length) box.append(el("p", "status", "This dataset has no perk groups."));
+		if (!this.groupRows.length) {
+			box.append(el("p", "status", "This dataset has no perk groups."));
+			return box;
+		}
+		const empty = el("p", "status", "No perk matches.");
+		empty.hidden = true;
+		const search = searchInput("Search names and descriptions", "", value => {
+			const filtering = Boolean(value.trim());
+			const match = this.perkIndex.matcher({ query: value });
+			for (const { group, row } of this.groupRows) {
+				row.hidden = filtering && !model.groupPerks(this.ds, group).some(id => match(this.ds.perkById.get(id)));
+			}
+			for (const { heading, rows } of sections) heading.hidden = rows.every(row => row.hidden);
+			empty.hidden = this.groupRows.some(({ row }) => !row.hidden);
+		});
+		box.prepend(search);
+		box.append(empty);
 		return box;
 	}
 
