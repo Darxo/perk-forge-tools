@@ -4,7 +4,7 @@ Tools behind **Battle Brothers Perk Forge**, a website about the perks of [Battl
 
 You can find the site here: https://darxo.github.io/perk-forge/
 
-This repository contains the three parts that produce it:
+This repository contains the four parts that produce it:
 
 | Part | Folder | Purpose |
 |---|---|---|
@@ -26,18 +26,24 @@ Tools:
 	- Share link: the whole list, compressed into the link (no server involved). A list of all Reforged perks with a few notes takes about 550 characters; Discord allows 2,000 per message
 	- JSON file: export and import, readable, with full perk IDs
 	- PNG image: the list as a picture, for posting
+- **Perk Tree Planner**: plan a brother's perk tree. Turn perk groups on, add single perks on any tier, and unlock the perks you want. Below the tree: perk points spent, a warning if the unlocked perks cannot be reached in tier order, and which perk groups are mandatory, interchangeable or optional. Notes for the build and per perk. Builds are saved in the browser
+	- Share link, JSON file and PNG image, like tier lists
 - **Compare**: 2 or 3 datasets side by side, e.g. two versions of a mod, or Vanilla, Reforged and Hardened. One row per perk, filtered by status (missing, different, equal). Differences are highlighted in the cards and in their nested tooltips; a summary lists them as text, step by step from column to column
 
-Planned: Build Planner.
+Every tool has a dataset switcher (Compare one per column). A dataset is named by three parts:
 
-Every tool has a dataset switcher (Compare one per column): one dataset is one mod setup at one version, e.g. Hardened 1.27.1 or Reforged 0.9.3.
+- **Family**: the main mod, e.g. Hardened, Reforged or Vanilla
+- **Version**: that main mod's version (for Vanilla, the game version), e.g. Hardened 1.27.1
+- **Mod hash**: a short hash over the game version and the installed mods with their versions (without a few tools and DLCs that never change perks), e.g. `36ae226d`. Two exports with the same family and version but other mods or mod versions get different hashes, so they become separate datasets
+
+The mod list next to the switcher shows every mod of a dataset and its mod hash.
 
 ### Privacy
 
 The site collects nothing: no telemetry, no analytics, no cookies, no accounts and no requests to third parties. It loads only its own files.
 
-- Your tier lists and settings stay in your browser's local storage, on your device
-- Share links keep the list after the `#`, a part of the link that browsers never send to the server
+- Your tier lists, perk trees and settings stay in your browser's local storage, on your device
+- Share links keep the list or perk tree after the `#`, a part of the link that browsers never send to the server
 - The host keeps standard server logs like any web host. For the official site that is GitHub Pages (see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement))
 
 What the site does make public:
@@ -63,9 +69,9 @@ Requirements:
 
 Supported mod setups:
 
-- Any mod setup: every perk with its description
+- Any mod setup: every perk with its description; without perk groups (Vanilla), the default perk tree as one perk group
 - With Dynamic Perks and Nested Tooltips (e.g. Reforged, Hardened): also perk groups and nested tooltips
-- Base Legends: also its perk trees, exported as perk groups; Legends has no nested tooltips (see [EXPORT_FORMAT.md](EXPORT_FORMAT.md#legends))
+- Legends: also its perk trees, exported as perk groups
 
 1. Install the mod:
 - Either copy the contents of `mod_perk_export/` (the folders `scripts/` and `mod_perk_export/`, not the outer folder) into the game's `data` folder.
@@ -77,7 +83,7 @@ Without MSU there is no hotkey: the export runs by itself once per game session,
 
 The export is written into `Documents/Battle Brothers/log.html`. When it is complete, a popup in the game shows the counts (perks, perk groups, tooltips) and any problems: tooltips the game failed to produce, or the tooltip limit reached. A failed export is reported there as well. Without MSU, these messages go only into `log.html`.
 
-The export lists every installed mod. For a dataset that represents one mod setup, export from a clean mod profile: the main mod, its requirements and Perk Export only.
+The export lists every installed mod. For a dataset that represents one mod setup, export from a clean mod profile: the main mod, its requirements and Perk Export only. Keep mod settings consistent between releases as they can influence how tooltips are rendered and cause false positives during comparisons.
 
 ### 2. Build a dataset
 
@@ -87,7 +93,11 @@ The script `tools/build_data.py` turns the export into a website dataset:
 python tools/build_data.py --data "<game folder>/data" --site frontend/data
 ```
 
-It reads the last export from `log.html`, copies every image the data references out of the game's archives, writes the dataset (e.g. `frontend/data/hardened-1.27.1/`) and registers it in `frontend/data/datasets.json`. `frontend/data/` is ignored by git.
+It reads the last export from `log.html`, copies every image the data references out of the game's archives, writes the dataset (e.g. `frontend/data/hardened-1.27.1-36ae226d/`) and registers it in `frontend/data/datasets.json`. `frontend/data/` is ignored by git.
+
+The dataset ID ends with a mod hash: a short hash over all installed mods and their versions, without a few known tools that never change perks (listed in EXPORT_FORMAT.md). Another mod setup therefore becomes its own dataset.
+
+To build another overhaul as its own family, add it to `tools/families.json` (see [EXPORT_FORMAT.md](EXPORT_FORMAT.md#datasets)).
 
 Build every dataset of a website into the same data folder. All datasets share the index `datasets.json` and the image pool `gfx/`, and each build updates both. A dataset folder copied over from another data folder does not appear on the website: the index does not list it, and its images may be missing from the pool.
 
@@ -96,8 +106,9 @@ Build every dataset of a website into the same data folder. All datasets share t
 | `--data` | The game's `data` folder. Required |
 | `--site` | The website's data folder. Required |
 | `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
-| `--family` | Dataset family. Default: detected from the mod list (Hardened, Reforged, Legends, else Vanilla) |
-| `--version` | Dataset version. Default: the family's main mod version; the game version for Vanilla |
+| `--family` | Dataset family. Default: detected from the mod list, using `tools/families.json` (Hardened, Reforged, Legends; else Vanilla) |
+| `--default-family` | The family the website opens with. Default: kept from `datasets.json`; Vanilla on the first build |
+| `--version` | Dataset version. Default: the version of the family's `versionFrom` mod; the game version for Vanilla |
 | `--label` | Display name. Default: `<Family> <version>` |
 
 The builder refuses exports of another format version: use the mod and the builder of the same release.
@@ -123,9 +134,16 @@ This covers every mod in the setup, not only the main one: a Hardened dataset al
 
 The official Perk Forge site only publishes datasets whose mod authors agreed.
 
-### Datasets are permanent
+### Keep published datasets stable
 
-Tier list share links address perks by their position in a dataset. So a dataset that is online is never deleted, and only rebuilt if its perk IDs and names stay the same. A changed perk list is a new dataset.
+Share links of tier lists and perk trees address perks and perk groups by their position in a dataset. If a dataset that people already use is deleted, or rebuilt with a changed perk or perk group list, the website refuses those links.
+
+Recommendation for a public site:
+
+- Never delete a dataset once it is online
+- Rebuild a dataset only if its perk IDs and names and its perk group IDs and names stay the same (for example to fix a text)
+
+`build_data.py` enforces the second point: it refuses to replace a dataset whose perk or perk group list would change.
 
 ### Hosting
 
@@ -147,7 +165,7 @@ python tools/deploy_frontend.py --site "<site folder>" [--dry-run] [--force]
 
 ## Releases
 
-Releases are tagged with their own version (e.g. `0.4.0`); the mod has its own version, which changes only when the mod does. A release has no files of its own: its "Source code" archive contains the mod, the data builder, the deploy script and the website source, without data. Use the mod and the data builder of the same release.
+Releases are tagged with a version (e.g. `0.4.0`). The mod has its own version, which changes only when the mod does. A release has no files of its own: its "Source code" archive contains the mod, the data builder, the deploy script and the website source, without data. Use the mod and the data builder of the same release.
 
 The website at <https://darxo.github.io/perk-forge/> is deployed from this repository between releases, so it may be newer than the latest release.
 
