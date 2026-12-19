@@ -77,14 +77,7 @@
 .badge { color: var(--text); text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .badge-warn { color: var(--warn); font-weight: bold; }
 body.tree-locked .badge-lancer { display: none; }	/* "Lock tree" is for playing along: where a perk comes from no longer matters */
-.badge-note {	/* a perk note: a gold dot, as in the tier list */
-	align-self: center;
-	width: 8px;
-	height: 8px;
-	background: var(--gold);
-	border-radius: 50%;
-	box-shadow: 0 0 0 1px #000a;
-}
+/* A perk note: the note icon of site.css */
 
 /* Below the tree: perk points, tier order warning (a heading, then one line per perk), then the group list in three
    columns: active perk groups, free lancers, legend. The legend always sits in the right column; when only one of the

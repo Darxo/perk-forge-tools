@@ -201,6 +201,17 @@ body.panel-open { padding-right: 24rem; }
 .note-suggest li.active, .note-suggest li:hover { background: #0000001a; }
 .note-suggest img { width: 24px; height: 24px; }
 
+/* The mark of a perk with a note (core/notes.js, noteIcon): a small gold page; the pages place it on their tiles */
+.note-icon {
+	width: 11px;
+	height: 13px;
+	overflow: visible;
+	filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+.note-icon .note-page { fill: var(--gold); stroke: #000c; stroke-width: .7; stroke-linejoin: round; }
+.note-icon .note-fold { fill: #0006; stroke: #000c; stroke-width: .7; stroke-linejoin: round; }
+.note-icon .note-lines { fill: none; stroke: #000b; stroke-width: .9; stroke-linecap: round; }
+
 /* "Your note" in the detail panel (parchment) */
 .panel-note { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #0002; }
 .panel-note-title { margin: 0 0 .3rem; font-size: 1rem; }

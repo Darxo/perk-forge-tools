@@ -71,6 +71,28 @@ export function noteField(ds, { value, className, addLabel, placeholder, onInput
 	return root;
 }
 
+// The mark of a perk with a note: a small page with a folded corner and text lines, drawn as SVG (look: site.css)
+const SVG = "http://www.w3.org/2000/svg";
+
+export function noteIcon(className) {
+	const svg = document.createElementNS(SVG, "svg");
+	svg.setAttribute("viewBox", "0 0 10 12");
+	svg.setAttribute("class", className ? `note-icon ${className}` : "note-icon");
+	svg.setAttribute("aria-hidden", "true");
+	const shapes = [
+		["note-page", "M1 .5H6.5L9.5 3.5V11.5H1Z"],	// the sheet
+		["note-fold", "M6.5 .5V3.5H9.5Z"],	// its folded corner
+		["note-lines", "M2.8 6H7.7M2.8 7.9H7.7M2.8 9.8H6"],	// the text
+	];
+	for (const [part, d] of shapes) {
+		const path = document.createElementNS(SVG, "path");
+		path.setAttribute("class", part);
+		path.setAttribute("d", d);
+		svg.append(path);
+	}
+	return svg;
+}
+
 // Stored note -> DOM: text with perk links (hover: perk tooltip, click: detail panel). Line breaks via CSS pre-wrap
 export function renderNote(ds, text) {
 	const content = document.createDocumentFragment();

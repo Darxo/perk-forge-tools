@@ -15,7 +15,7 @@ import { setTooltipCompanion } from "./core/tooltip.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput, switchButtons } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
-import { noteField, renderNote } from "./core/notes.js";
+import { noteField, renderNote, noteIcon } from "./core/notes.js";
 import { el } from "./core/dom.js";
 import * as model from "./planner/model.js";
 import { analyze } from "./planner/analysis.js";
@@ -145,7 +145,7 @@ class PlannerPage {
 				const badges = [];
 				if (this.tree.entries.get(id).freeLancer != null) badges.push(el("span", "badge badge-lancer", FREE_LANCER_MARK));
 				if (unreachable.has(id)) badges.push(el("span", "badge badge-warn", WARNING_MARK));
-				if (this.build.perkNotes[id]) badges.push(el("span", "badge badge-note"));
+				if (this.build.perkNotes[id]) badges.push(noteIcon("badge"));
 				if (badges.length) tile.append(el("span", "perk-badges", badges));
 				return tile;
 			});

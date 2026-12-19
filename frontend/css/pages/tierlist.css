@@ -87,19 +87,10 @@
 .tier-color { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .add-tier { margin-top: .6rem; }
 
-/* Perk tiles with a note: a gold dot */
-.perk-tile.has-note { position: relative; }
-.perk-tile.has-note::after {
-	content: "";
-	position: absolute;
-	top: 3px;
-	right: 3px;
-	width: 8px;
-	height: 8px;
-	background: var(--gold);
-	border-radius: 50%;
-	box-shadow: 0 0 0 1px #000a;
-}
+/* Perk tiles with a note: the note icon (site.css) in the top right corner */
+.perk-tile { position: relative; }
+.tile-note { position: absolute; top: 2px; right: 2px; pointer-events: none; }
+.perk-tile:not(.has-note) .tile-note { display: none; }
 
 /* Drag & drop */
 .perk-tile[draggable="true"] { cursor: grab; }

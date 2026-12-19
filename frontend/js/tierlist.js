@@ -14,7 +14,7 @@ import { findDataset } from "./core/data.js";
 import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
-import { noteField, renderNote } from "./core/notes.js";
+import { noteField, renderNote, noteIcon } from "./core/notes.js";
 import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, listFromHash, listToJson, listFromJson } from "./tierlist/share.js";
 import { tierListPng, readableText, labelSize, LABEL_MAX } from "./tierlist/png.js";
 
@@ -540,6 +540,7 @@ class TierListPage {
 		const tile = perkTile(this.ds, perk);
 		tile.draggable = true;
 		tile.classList.toggle("has-note", Boolean(this.list.perkNotes[perk.id]));
+		tile.append(noteIcon("tile-note"));	// shown while the tile has a note (has-note, refreshMarkers)
 		tile.querySelector("img")?.setAttribute("draggable", "false");	// drag the tile, not its image
 		tile.addEventListener("dragstart", event => {
 			this.drag = perk.id;
