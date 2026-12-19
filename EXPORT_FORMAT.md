@@ -39,6 +39,7 @@ What a dataset contains depends on the installed mods:
 
 - Perk groups come from **Dynamic Perks** if installed, else from **Legends** if installed. Otherwise the export writes the game's **default perk tree** (`::Const.Perks.Perks`, the tree every brother has) as one perk group (format 2 and later), and `perkGroupCategories` is empty
 - `defaultPerkGroup` names that group; with Dynamic Perks or Legends it is `null` (each brother's tree is built from groups there)
+- Its tooltip lists every perk of the tree, one line each: far taller than a screen. The website never shows it, and leaves the group out of a perk's group lines (every tree perk is in it)
 - Without **Nested Tooltips**, `tooltips` is empty and texts contain no `[tooltip]` tags
 - The export checks Dynamic Perks and Nested Tooltips independently. In practice Dynamic Perks requires Nested Tooltips
 - `mods` always lists every registered mod, so a dataset says which setup it represents
@@ -64,7 +65,7 @@ python tools/build_data.py --data "<game>/data" --site "<website>/data"
 | `--site` | The website's data folder, holding `datasets.json`, the image pool `gfx/` and one folder per dataset. Required |
 | `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
 | `--family` | Dataset family. Default: detected from the mod list (see [Datasets](#datasets)) |
-| `--version` | Dataset version. Default: version of the family's main mod; the game version for Vanilla |
+| `--version` | Dataset version. Default: version of the family's `versionFrom` mod (see [Datasets](#datasets)); the game version for Vanilla |
 | `--label` | Display name. Default: `<Family> <version>`, e.g. `Hardened 1.27.1` |
 | `--default-family` | Family the website shows by default (see [datasets.json](#datasetsjson)). Default: keep the current one |
 
@@ -138,16 +139,25 @@ Images live in a shared, **content-addressed pool**: each file is named after th
 
 One dataset is one export of one mod setup. Datasets belong to a **family** (the main mod) and have a **version**.
 
-Family detection: the first of these mods that is installed decides, and its version becomes the dataset version.
+Family detection: the first family in the list whose mod is installed decides, and that mod's version becomes the dataset version. The list comes from `tools/families.json` if that file exists, else from the same three entries built into `build_data.py`:
 
-| Mod ID | Family | Label |
-|---|---|---|
-| `mod_hardened` | `hardened` | Hardened |
-| `mod_reforged` | `reforged` | Reforged |
-| `mod_legends` | `legends` | Legends |
-| none of these | `vanilla` | Vanilla (version: the game version, `gameVersion`) |
+```json
+{
+	"families": [
+		{ "id": "hardened", "label": "Hardened", "versionFrom": "mod_hardened" },
+		{ "id": "reforged", "label": "Reforged", "versionFrom": "mod_reforged" },
+		{ "id": "legends", "label": "Legends", "versionFrom": "mod_legends" }
+	]
+}
+```
 
-Other mods can be built as their own family with `--family` and `--version`.
+- `id`: the family's ID in dataset IDs and `datasets.json`; `a-z 0-9 . _ -` only. Never change it once datasets of the family exist
+- `label`: its display name, for families that have no dataset yet (an existing family keeps the label in `datasets.json`)
+- `versionFrom`: the mod ID whose presence selects the family and whose version becomes the dataset version
+- Order is priority: a submod's family comes before the family of the mod it builds on (Hardened before Reforged)
+- `vanilla` is always built in and comes last: no listed mod installed. Its version is the game version (`gameVersion`)
+
+Add an entry to build another overhaul as its own family. Without one, `--family` and `--version` do the same for a single build.
 
 - Dataset ID (format 2 and later): `<family>-<version>-<variant>`, lowercase, characters other than `a-z 0-9 . _ -` replaced by `-`
 - **Variant**: 8 hex characters (4 bytes) of a hash over the dataset's mod setup: every mod ID and version in `mods`, except **neutral mods**: mods guaranteed never to change what a dataset contains (perks, perk groups, tooltips, images). A fixed list in `build_data.py`, not complete, covering commonly used mods: `mod_perk_export`, `mod_modern_hooks`, `mod_dynamic_spawns`, `mod_item_tables`, `mod_swifter`, `mod_combat_simulator`, `mod_time_stone`, `mod_streamlined_ui`, `mod_dev_console`, and every `dlc_*` entry. They are marked `neutral` in `mods` (see [Mod](#mod)). Computed as: one line `<id> <version>` per mod that is not neutral, sorted, joined by newlines (`\n`), SHA-256 of the UTF-8 bytes, the first 8 hex characters. Two exports of the same setup get the same ID, on any machine; any other change to the setup gives a new ID. The list only ever grows: removing an entry would give later exports of setups with that mod a new ID
@@ -158,8 +168,8 @@ Other mods can be built as their own family with `--family` and `--version`.
 - A published dataset is never deleted
 - It may be rebuilt (e.g. to fix an export bug) only if its perk IDs and names and its perk group IDs and names stay the same: then both arrays keep their order. Text changes are fine
 - A different perk or perk group list (other mods, a new mod version) is a new dataset with its own ID
-- A share link carries a checksum of the dataset's perk ID list (build links also one of its perk group ID list); the website refuses the link if one no longer matches
-- A share link or saved list whose dataset ID does not exist on a site opens with the first dataset of the same family and version there (e.g. an old link without a variant); the checksums decide whether it can be read
+- A share link carries a checksum of the dataset's perk ID list (perk tree links also one of its perk group ID list); the website refuses the link if one no longer matches
+- A share link or a saved tier list or perk tree whose dataset ID does not exist on a site opens with the newest dataset of the same family and version there that the site can read (e.g. an old link without a variant); the checksums decide whether it can be read
 - Beta exception, December 2026: the published format 1 datasets were replaced by format 2 rebuilds (new IDs with a variant) and the format 1 folders deleted; old links reach the rebuilds through the fallback above, as their perk lists are unchanged. Afterwards the rules above apply again
 
 ## datasets.json
@@ -168,8 +178,8 @@ Other mods can be built as their own family with `--family` and `--version`.
 {
 	"defaultFamily": "vanilla",
 	"families": [
-		{ "id": "hardened", "label": "Hardened" },
-		{ "id": "vanilla", "label": "Vanilla" }
+		{ "id": "hardened", "label": "Hardened", "versionFrom": "mod_hardened" },
+		{ "id": "vanilla", "label": "Vanilla", "versionFrom": null }
 	],
 	"datasets": [
 		{ "id": "hardened-1.28.0-3f2a9c61", "family": "hardened", "version": "1.28.0", "variant": "3f2a9c61", "label": "Hardened 1.28.0", "generated": "2027-01-10T12:00:00+00:00", "formatVersion": 2 },
@@ -182,11 +192,13 @@ Other mods can be built as their own family with `--family` and `--version`.
 | Field | Type | Content |
 |---|---|---|
 | `defaultFamily` | string | Family shown to a first-time visitor. Kept from the existing file (it may be set by hand); `--default-family` changes it. On the first build: `vanilla` if it has a dataset, else the first family |
-| `families` | array | Families that have at least one dataset: `id`, `label`. Order: Hardened, Reforged, Legends, Vanilla, then others by ID |
+| `families` | array | Families that have at least one dataset: `id`, `label`, `versionFrom` (format 2 and later). Order: the families of the family list in their order, then Vanilla, then others by ID |
 | `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release), newest `generated` first among variants of one version |
 
+Family fields: `versionFrom` is the family's mod from the family list (see [Datasets](#datasets)): the website shows these mods first and highlighted in a dataset's mod list. `null` for Vanilla (its version is the game version) and for a family built with `--family` alone; a family missing from the family list keeps the value from the existing file. Default (`datasets.json` written before format 2): `null`.
+
 Dataset fields: `id` (folder name), `family`, `version`, `variant` (format 2 and later; default for format 1: `null`), `label`, `generated` and `formatVersion` (as in `perks.json`).
-The first dataset of a family is its newest and that family's default. Several variants of one family and version: newest `generated` first. The website offers a third dropdown only then, listing the variants by build date (the variant hash is not shown).
+The first dataset of a family is its newest and that family's default. Several variants of one family and version: newest `generated` first. The website offers a third dropdown only then, listing the variants newest first, each by its variant and build date (e.g. `36ae226d (2026-12-19)`); the header's mod list shows the variant as "Mod Hash".
 
 # perks.json
 
@@ -462,7 +474,7 @@ One integer versions the whole format: the export records (mod → `build_data.p
 Current version: **2** (not yet released: may still be amended until its first release; format 1 is frozen).
 
 - The mod writes it into its `meta` record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`). Use the mod and the script of the same release: mod and script of different releases work together only if their format versions match
-- `perks.json` and each `datasets.json` entry record it, so a reader knows a dataset's format before loading it
+- `perks.json` and each `datasets.json` entry record it, so a reader knows a dataset's format before loading it. The website lists a dataset of a format it cannot read (yet) greyed out and never opens it, so data published ahead of the website breaks nothing
 - Published datasets stay online and cannot be re-exported once a mod version is gone. The website therefore reads **every** format version that has been published
 - On every format change:
 	1. Bump `FormatVersion` in the mod and `FORMAT_VERSION` in `build_data.py` together
@@ -471,14 +483,14 @@ Current version: **2** (not yet released: may still be amended until its first r
 
 Adding a field that readers may ignore is still a format change: the version tells a reader what to expect.
 
-**Older datasets get default values.** A reader fills every field an older format lacks with that field's declared default, so every dataset can be read like the newest format. A feature that needs a newer field still works on an older dataset, with the defaults, and shows a warning that the dataset lacks this data (e.g. the Perk Tree Planner on a format 1 Vanilla dataset: no default perk group, so a new tree starts empty).
+**Older datasets get default values.** A reader fills every field an older format lacks with that field's declared default, so every dataset can be read like the newest format. A feature that needs a newer field still works on an older dataset, with the defaults (e.g. the Perk Tree Planner on a format 1 Vanilla dataset: no default perk group, so a new tree starts empty).
 
 ## Format History
 
 | Version | Release | Changes |
 |---|---|---|
 | 1 | 0.3.0 | First published format |
-| 2 | not yet released | Setups without perk groups (Vanilla) get their default perk tree as one perk group. In `meta` and `perks.json`: `defaultPerkGroup`, naming that group; `maxPerkPoints`, the perk points of regular levels. Dataset IDs with a variant (hash of the mod setup), `variant` in `datasets.json` and `perks.json`; `neutral` per mod |
+| 2 | not yet released | Setups without perk groups (Vanilla) get their default perk tree as one perk group. In `meta` and `perks.json`: `defaultPerkGroup`, naming that group; `maxPerkPoints`, the perk points of regular levels. Dataset IDs with a variant (hash of the mod setup), `variant` in `datasets.json` and `perks.json`; `neutral` per mod; `versionFrom` per family in `datasets.json` |
 
 # Known Issues
 
