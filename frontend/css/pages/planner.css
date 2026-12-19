@@ -1,0 +1,131 @@
+/* pages/planner.css: the Perk Tree Planner */
+
+.planner-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin: .75rem 0;
+}
+
+/* The tree: always 7 rows, perks by name, centred like in the game. Dark, like the game's perk screen:
+   the gold glow of taken perks and the light ring of the selected one stand out there (the tree holds no game text) */
+.plan-tree {
+	padding: .25rem .75rem;
+	background: #0005;
+	border: 1px solid var(--line);
+	border-radius: 3px;
+}
+.plan-row {
+	display: grid;
+	grid-template-columns: 4.5rem 1fr 4.5rem;	/* empty right column as wide as the tier label: the perks centre on the whole tree */
+	align-items: center;
+	min-height: 58px;
+	border-top: 1px solid var(--line);
+}
+.plan-row:first-child { border-top: 0; }
+.plan-tier { color: var(--text-dim); font-size: .85rem; font-weight: bold; }
+.plan-perks { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; padding: 6px 0; }
+
+/* Perk tiles without the tile square of the tier list */
+.plan-perks .perk-tile {
+	position: relative;	/* holds the badges */
+	background: none;
+	border: 0;
+	border-radius: 4px;
+}
+.plan-perks .perk-icon { width: 44px; height: 44px; }
+.plan-perks .perk-tile:not(.is-taken) .perk-icon { filter: grayscale(1); opacity: 1.0; }
+.plan-perks .perk-tile.is-taken .perk-icon {	/* in colour, with a gold glow that follows the icon's shape */
+	filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px var(--gold));
+}
+.plan-perks .perk-tile:hover { outline: 1px solid var(--text-dim); outline-offset: 3px; }
+/* The perk the detail panel shows, and the perk hovered in the chooser: one look */
+.plan-perks .perk-tile:is(.is-selected, .is-hinted) { outline: 2px solid var(--text); outline-offset: 3px; }
+
+/* Badges in the top right corner of a tile: free lancer now, a note marker later */
+.perk-badges {
+	position: absolute;
+	top: -5px;
+	right: -5px;
+	display: flex;
+	gap: 1px;
+	font-size: .8rem;
+	line-height: 1;	/* the tile has line-height 0 */
+	pointer-events: none;
+}
+.badge { color: var(--text); text-shadow: 0 0 2px #000, 0 0 3px #000; }
+
+.plan-legend { margin: .4rem 0 0; color: var(--text-dim); font-size: .85rem; }
+.plan-summary { margin: .75rem 0; color: var(--text-dim); }
+.plan-summary p { margin: .25rem 0; }
+
+/* Chooser: fixed on the right; the detail panel (z-index 500) covers it while open */
+.chooser {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 400;
+	display: flex;
+	flex-direction: column;
+	width: 24rem;
+	border-radius: 0;
+	box-shadow: -4px 0 12px #000a;
+}
+body.chooser-open { padding-right: 24rem; }
+.chooser-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .6rem .75rem;
+	border-bottom: 1px solid var(--parchment-edge);
+}
+.chooser-tab { flex: 1; overflow-y: auto; padding: .5rem .75rem 1rem; }
+.chooser-tab .search-input { width: 100%; max-width: none; margin-bottom: .5rem; }
+.chooser-heading { margin: .8rem 0 .3rem; color: var(--ink-dim); font-size: 1rem; }
+.chooser-heading:first-child { margin-top: .2rem; }
+
+.chooser-perk {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	padding: 2px 4px;
+	border-radius: 3px;
+	font-size: .9rem;
+	cursor: pointer;
+}
+.chooser-perk:hover { background: #0000000f; }
+.chooser-perk .perk-icon { width: 32px; height: 32px; }
+.chooser-perk.in-tree { opacity: .45; cursor: default; }
+.chooser-outside { margin-top: .75rem; }
+.chooser-outside > summary { color: var(--ink-dim); cursor: pointer; }
+
+.chooser-group {
+	display: grid;
+	grid-template-columns: 9rem 1fr;
+	gap: .5rem;
+	align-items: center;
+	padding: 3px 4px;
+	border-radius: 3px;
+	cursor: pointer;
+}
+.chooser-group:hover { background: #0000000f; }
+.chooser-group.is-active { background: #00000014; box-shadow: inset 3px 0 0 var(--gold); }
+.chooser-group-name { display: flex; align-items: center; gap: .35rem; font-size: .9rem; font-weight: bold; }
+.chooser-group-perks { display: flex; flex-wrap: wrap; gap: 2px; }
+.chooser-group-perks img { width: 22px; height: 22px; }
+.chooser-group:not(.is-active) .chooser-group-perks img { opacity: .6; }
+
+/* Dialog */
+.dialog { max-width: 30rem; padding: 1rem 1.25rem; }
+.dialog::backdrop { background: #0008; }
+.dialog-title { margin: 0 0 .5rem; font-size: 1.15rem; }
+.dialog-text { margin: 0; }
+.dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+
+@media (max-width: 60rem) {
+	body.chooser-open { padding-right: 0; }
+	.chooser { width: 100%; }
+}
