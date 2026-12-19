@@ -4,9 +4,12 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: .5rem;
+	gap: .5rem .75rem;
 	margin: .75rem 0;
 }
+.planner-toolbar .search-input { flex: 0 1 16rem; }
+.plan-check { display: inline-flex; align-items: center; gap: .3rem; color: var(--text-dim); cursor: pointer; }
+.plan-check:hover { color: var(--text); }
 
 /* The tree: always 7 rows, perks by name, centred like in the game. Dark, like the game's perk screen:
    the gold glow of unlocked perks and the light ring of the selected one stand out there (the tree holds no game text) */
@@ -39,11 +42,14 @@
 .plan-perks .perk-tile.is-taken .perk-icon {	/* unlocked: in colour, with a gold glow that follows the icon's shape */
 	filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 6px var(--gold));
 }
+.plan-perks .perk-tile.is-dimmed { opacity: .25; }	/* no match for the tree search */
 .plan-perks .perk-tile:hover { outline: 1px solid var(--text-dim); outline-offset: 3px; }
-/* The perk the detail panel shows, and the perk hovered in the chooser: one look */
+/* Perks sharing an active group with the perk the detail panel shows */
+.plan-perks .perk-tile.is-fellow { outline: 1px dashed var(--text); outline-offset: 3px; }
+/* The perk the detail panel shows, and the perks hovered in the chooser: one look */
 .plan-perks .perk-tile:is(.is-selected, .is-hinted) { outline: 2px solid var(--text); outline-offset: 3px; }
 
-/* Badges in the top right corner of a tile: free lancer now, a note marker later */
+/* Badges in the top right corner of a tile: free lancer, unreachable by the tier order (a note marker later) */
 .perk-badges {
 	position: absolute;
 	top: -5px;
@@ -55,10 +61,41 @@
 	pointer-events: none;
 }
 .badge { color: var(--text); text-shadow: 0 0 2px #000, 0 0 3px #000; }
+.badge-warn { color: var(--warn); font-weight: bold; }
 
-.plan-legend { margin: .4rem 0 0; color: var(--text-dim); font-size: .85rem; }
-.plan-summary { margin: .75rem 0; color: var(--text-dim); }
-.plan-summary p { margin: .25rem 0; }
+/* Below the tree: perk points, tier order warning (a heading, then one line per perk), then the group list in three
+   columns: active perk groups, free lancers, legend. The legend always sits in the right column; when only one of the
+   others shows, it takes the left column and the centre stays empty. Stacked when the area is narrow (the open chooser
+   narrows it too, hence a container query) */
+.plan-info-area { container-type: inline-size; }
+.plan-points { margin: .75rem 0 .4rem; color: var(--text-dim); }
+.plan-warning { margin: .4rem 0; border-color: var(--warn); color: var(--warn); }
+.plan-warning p { margin: 0 0 .25rem; font-weight: bold; }
+.plan-warning-list { margin: 0; padding-left: 1.2rem; }
+.plan-warning-list li { margin: .1rem 0; }
+.plan-info {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: start;
+	gap: .75rem 1.5rem;
+	margin-top: .6rem;
+	padding: .6rem .9rem;
+}
+.plan-info-key { grid-column: 3; }
+.plan-info h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.plan-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.plan-table td { padding: .15rem 0; border-bottom: 1px solid #0001; vertical-align: baseline; }
+.plan-table td + td { padding-left: .75rem; text-align: right; }
+.plan-tags { color: var(--ink-dim); font-size: .85rem; white-space: nowrap; }
+.plan-tags .is-mandatory { color: var(--ink); font-weight: bold; }
+.plan-also { margin: .5rem 0 0; font-size: .85rem; }
+.plan-info-legend { margin: 0; color: var(--ink-dim); font-size: .85rem; }
+.plan-info-legend dt { color: var(--ink); font-weight: bold; }
+.plan-info-legend dd { margin: 0 0 .35rem; }
+@container (max-width: 48rem) {
+	.plan-info { grid-template-columns: 1fr; }
+	.plan-info-key { grid-column: auto; }
+}
 
 /* Detail panel extension: state banner, tier, free lancer */
 .plan-panel { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--parchment-edge); font-size: .95rem; }

@@ -1,22 +1,39 @@
-// Perk Tree Planner (FRONTEND_PLAN.md, "Perk Tree Planner"): the perk tree in the centre, the chooser on the right.
+// Perk Tree Planner (FRONTEND_PLAN.md, "Perk Tree Planner"): the perk tree in the centre, the chooser on the right,
+// the derived information below the tree (planner/analysis.js).
 // The tree is derived from the build (planner/model.js): active perk groups and free lancer perks. A click on a perk in the
 // tree opens its detail panel (core/panel.js) with the planner's actions; a second click on the perk the panel shows unlocks
-// or refunds it. The open tree is kept in local storage, written only when it changes (FRONTEND_PLAN.md, "Stored build record").
+// or refunds it. The chooser is always open; "Lock tree" hides it, and a click unlocks or refunds directly.
+// The open tree is kept in local storage, written only when it changes (FRONTEND_PLAN.md, "Stored build record").
 // Wording: the page says unlock / refund, like the game; the code and the build record say taken
 import { startPage } from "./core/page.js";
 import { findDataset } from "./core/data.js";
 import { perkTile, image } from "./core/perkview.js";
-import { setPanelExtension, showPerk } from "./core/panel.js";
+import { setPanelExtension, showPerk, closePanel } from "./core/panel.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
 import * as model from "./planner/model.js";
+import { analyze } from "./planner/analysis.js";
 import * as storage from "./planner/storage.js";
 import { choose } from "./planner/dialog.js";
 
 const TABS = [["perks", "Perks"], ["groups", "Perk groups"]];
-const PREF_DEFAULTS = { chooserOpen: true, tab: "groups" };
+const PREF_DEFAULTS = { tab: "groups", locked: false, showWarnings: true, showAnalysis: true };
+// The tier order is always checked; "Show warnings" hides the result. Kept apart, to come back as the checkbox
+// "Enforce tier order" once there are other warnings to show
+const ENFORCE_TIER_ORDER = true;
 const FREE_LANCER_MARK = "◆";
+const WARNING_MARK = "!";
+const CATEGORY_ORDER = ["mandatory", "interchangeable", "optional"];
+const CATEGORY_LABELS = { mandatory: "Mandatory", interchangeable: "Interchangeable", optional: "Optional" };
+const LEGEND = [
+	["Active perk group", "a perk group that is currently part of this perk tree"],
+	[`${FREE_LANCER_MARK} Free lancer`, "a single perk, independent of perk groups"],
+	["Mandatory", "the only source of an unlocked perk"],
+	["Interchangeable", "every unlocked perk it gives also comes from another source"],
+	["Optional", "gives no unlocked perk"],
+	["Redundant, removable for free", "removing it alone changes nothing in the tree"],
+];
 
 startPage({
 	tool: "planner",
@@ -33,9 +50,13 @@ class PlannerPage {
 		this.perkIndex = new PerkIndex(ds);
 		this.prefs = storage.loadPrefs(PREF_DEFAULTS);
 		if (!TABS.some(([id]) => id === this.prefs.tab)) this.prefs.tab = PREF_DEFAULTS.tab;
+		delete this.prefs.chooserOpen;	// stored by earlier versions: the chooser could be hidden then
+		delete this.prefs.enforceTierOrder;	// stored by earlier versions: a checkbox then
 		this.build = openBuild(ds, index);
 		this.tree = null;
-		this.query = "";
+		this.analysis = null;
+		this.query = "";	// chooser search
+		this.treeQuery = "";	// tree search
 		this.saveFailed = false;
 		this.panelPerk = null;	// the perk the detail panel shows (set whenever it opens, see panelExtension)
 	}
@@ -43,8 +64,18 @@ class PlannerPage {
 	start() {
 		this.treeBox = el("div", "plan-tree");
 		this.treeBox.addEventListener("click", event => this.treeClick(event));
-		this.summary = el("div", "plan-summary");
-		this.showChooser = button("Show chooser", () => this.setChooser(true));
+		this.info = el("div", "plan-info-area");
+		const treeSearch = searchInput("Search the tree", "", value => {
+			this.treeQuery = value;
+			this.markTree();
+		});
+		const lock = checkbox("Lock tree", this.prefs.locked, on => this.setLocked(on));
+		lock.title = "Hides the chooser; a click on a perk unlocks or refunds it";
+		const warnings = this.prefCheckbox("Show warnings", "showWarnings");
+		warnings.title = "Warns if the unlocked perks cannot be unlocked in any order (a perk on tier N needs N−1 perks before it): below the tree, and with a ! on the perks";
+		const analysis = this.prefCheckbox("Show analysis", "showAnalysis");
+		analysis.title = "The active perk groups and free lancers with their state, below the tree";
+
 		this.main.replaceChildren(
 			el("h1", "page-title", "Perk Tree Planner"),
 			el("p", "page-intro", [
@@ -52,15 +83,16 @@ class PlannerPage {
 				el("br"),
 				"Click a perk in the tree for its details; click it again to unlock or refund it.",
 			]),
-			el("div", "planner-toolbar", [button("New tree", () => this.newTree()), this.showChooser]),
+			el("div", "planner-toolbar", [button("New tree", () => this.newTree()), treeSearch, lock, warnings, analysis]),
 			this.treeBox,
-			el("p", "plan-legend", `${FREE_LANCER_MARK} Free lancer: a single perk, independent of perk groups`),
-			this.summary,
+			this.info,
 		);
 		this.chooser = this.buildChooser();
 		document.body.append(this.chooser);
-		this.setChooser(this.prefs.chooserOpen);
 		setPanelExtension(perk => this.panelExtension(perk));
+		// The panel closes without telling (Esc, ×): the marks that depend on it follow the body's panel-open class
+		new MutationObserver(() => this.markTree()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+		this.applyLayout();
 		this.render();
 	}
 
@@ -72,22 +104,24 @@ class PlannerPage {
 			if (perk) showPerk(this.ds, perk);
 		}
 		this.saveFailed = !storage.saveOpen(this.build);
-		this.renderSummary();
+		this.renderInfo();
 	}
 
 	render() {
 		this.tree = model.deriveTree(this.ds, this.build);
 		model.pruneTaken(this.build, this.tree);
+		this.analysis = analyze(this.ds, this.build, this.tree);
 		this.renderTree();
 		this.renderChooserState();
-		this.renderSummary();
+		this.renderInfo();
 	}
 
 	// The pinned perk (its tile carries is-selected while the panel is open) stays marked across the re-render.
-	// Badges sit in one corner box per tile: the free lancer mark now, a note mark later
+	// Badges sit in one corner box per tile: free lancer, unreachable by the tier order (a warning; a note mark later)
 	renderTree() {
 		const selected = this.treeBox.querySelector(".is-selected")?.dataset.perk;
 		const taken = new Set(this.build.taken);
+		const unreachable = new Set(this.warnTierOrder() ? this.analysis.tierOrder.map(p => p.id) : []);
 		const rows = this.tree.rows.map((ids, i) => {
 			const tiles = ids.map(id => {
 				const tile = perkTile(this.ds, this.ds.perkById.get(id));
@@ -95,25 +129,133 @@ class PlannerPage {
 				tile.classList.toggle("is-selected", id === selected);
 				const badges = [];
 				if (this.tree.entries.get(id).freeLancer != null) badges.push(el("span", "badge", FREE_LANCER_MARK));
+				if (unreachable.has(id)) badges.push(el("span", "badge badge-warn", WARNING_MARK));
 				if (badges.length) tile.append(el("span", "perk-badges", badges));
 				return tile;
 			});
 			return el("div", "plan-row", [el("div", "plan-tier", `Tier ${i + 1}`), el("div", "plan-perks", tiles)]);
 		});
 		this.treeBox.replaceChildren(...rows);
+		this.markTree();
 	}
 
-	renderSummary() {
-		const lines = [el("p", null, `Perk points spent: ${this.build.taken.length} of ${this.ds.maxPerkPoints}`)];
-		if (this.saveFailed) lines.push(el("p", "notice", "Could not save: the browser's storage is full or disabled. This tree is lost on reload."));
-		this.summary.replaceChildren(...lines);
+	// Marks that change without a re-render: the tree search (non-matching perks dimmed), and the perks sharing an active
+	// group with the perk the detail panel shows (the default group left out: it holds every perk)
+	markTree() {
+		if (!this.tree) return;
+		const match = this.treeQuery.trim() ? this.perkIndex.matcher({ query: this.treeQuery }) : null;
+		const fellows = this.fellowPerks();
+		for (const tile of this.treeBox.querySelectorAll(".perk-tile")) {
+			const id = tile.dataset.perk;
+			tile.classList.toggle("is-dimmed", match ? !match(this.ds.perkById.get(id)) : false);
+			tile.classList.toggle("is-fellow", fellows.has(id));
+		}
 	}
 
-	// The panel opens on every click on a perk (core/panel.js, on the document, after this handler).
-	// A click on the perk it already shows unlocks or refunds it instead; the panel then shows it again
+	fellowPerks() {
+		const open = document.body.classList.contains("panel-open") ? this.panelPerk : null;
+		const fellows = new Set();
+		for (const groupId of (open && this.tree.entries.get(open)?.sources) || []) {
+			if (groupId === this.ds.defaultPerkGroup) continue;
+			for (const id of model.groupPerks(this.ds, this.ds.groupById.get(groupId))) if (id !== open) fellows.add(id);
+		}
+		return fellows;
+	}
+
+	// The tier order is checked (ENFORCE_TIER_ORDER) and its warnings shown ("Show warnings")
+	warnTierOrder() {
+		return ENFORCE_TIER_ORDER && this.prefs.showWarnings;
+	}
+
+	// Below the tree: perk points, always; the tier order warning ("Show warnings"). Then the analysis ("Show analysis"),
+	// three columns on parchment: active perk groups, free lancers (each hidden when empty; the one left takes the left
+	// column), the legend on the right. It shows once the tree has a free lancer or an active group other than the default
+	// perk group: an empty tree and an untouched Vanilla tree have nothing to list, so nothing to explain
+	renderInfo() {
+		const { points, tierOrder, groups, lancers, alsoComplete } = this.analysis;
+		const name = id => this.ds.perkById.get(id)?.name ?? id;
+		const parts = [];
+
+		const pointsLine = el("p", "plan-points", `Perk points spent: ${points.spent} of ${points.max}`);
+		if (points.extra) pointsLine.append(` (${points.extra} extra ${points.extra === 1 ? "perk point" : "perk points"} needed)`);
+		parts.push(pointsLine);
+
+		if (this.warnTierOrder() && tierOrder.length) {
+			const list = el("ul", "plan-warning-list");
+			for (const p of tierOrder) {
+				const needed = p.tier - 1;
+				list.append(el("li", null,
+					`${name(p.id)} (tier ${p.tier}): needs ${needed} unlocked ${needed === 1 ? "perk" : "perks"} on lower tiers, has ${p.below}`));
+			}
+			parts.push(el("div", "notice plan-warning", [
+				el("p", null, `${WARNING_MARK} Tier order: these unlocked perks cannot be reached`),
+				list,
+			]));
+		}
+		if (this.saveFailed) parts.push(el("p", "notice", "Could not save: the browser's storage is full or disabled. This tree is lost on reload."));
+
+		const listed = this.prefs.showAnalysis
+			&& (lancers.length > 0 || groups.some(({ group }) => group.id !== this.ds.defaultPerkGroup));
+		if (listed) {
+			const columns = [];
+			if (groups.length || alsoComplete.length) {
+				const column = el("section", null, el("h3", null, "Active perk groups"));
+				if (groups.length) {
+					const sorted = [...groups].sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
+						|| this.groupLabel(a.group).localeCompare(this.groupLabel(b.group)));
+					const table = el("table", "plan-table");
+					for (const { group, category, redundant } of sorted) {
+						table.append(tableRow(this.groupName(group), tags(category, redundant ? "redundant" : null)));
+					}
+					column.append(table);
+				}
+				if (alsoComplete.length) {
+					const names = alsoComplete.flatMap((group, i) => i ? [", ", this.groupName(group)] : [this.groupName(group)]);
+					column.append(el("p", "plan-also", ["Complete, though not active: ", ...names]));
+				}
+				columns.push(column);
+			}
+			if (lancers.length) {
+				const sorted = [...lancers].sort((a, b) => a.tier - b.tier || name(a.perk).localeCompare(name(b.perk)));
+				const table = el("table", "plan-table");
+				for (const { perk, tier, category, free } of sorted) {
+					const link = el("span", "tt-link", `${FREE_LANCER_MARK} ${name(perk)} (Tier ${tier})`);
+					link.dataset.perk = perk;
+					table.append(tableRow(link, tags(category, free ? "removable for free" : null)));
+				}
+				columns.push(el("section", null, [el("h3", null, "Free lancers"), table]));
+			}
+			const legend = el("dl", "plan-info-legend", LEGEND.flatMap(([term, meaning]) => [el("dt", null, term), el("dd", null, meaning)]));
+			columns.push(el("section", "plan-info-key", [el("h3", null, "Legend"), legend]));
+			parts.push(el("div", "plan-info parchment", columns));
+		}
+		this.info.replaceChildren(...parts);
+	}
+
+	groupLabel(group) {
+		return this.perkIndex.groupLabels.get(group.id) ?? group.name;
+	}
+
+	// A group's name; hovering shows its tooltip, except for the default group (too tall to show)
+	groupName(group) {
+		const node = el("span", null, this.groupLabel(group));
+		if (group.id !== this.ds.defaultPerkGroup) {
+			node.className = "tt-link";
+			node.dataset.group = group.id;
+		}
+		return node;
+	}
+
+	// Locked: a click unlocks or refunds directly, no detail panel. Otherwise the panel opens on every click on a perk
+	// (core/panel.js, on the document, after this handler); a click on the perk it already shows unlocks or refunds it instead
 	treeClick(event) {
 		const tile = event.target.closest(".perk-tile");
-		if (!tile || !tile.classList.contains("is-selected") || !document.body.classList.contains("panel-open")) return;
+		if (!tile) return;
+		if (this.prefs.locked) {
+			event.stopPropagation();
+		} else if (!tile.classList.contains("is-selected") || !document.body.classList.contains("panel-open")) {
+			return;
+		}
 		model.toggleTaken(this.build, tile.dataset.perk);
 		this.changed();
 	}
@@ -136,6 +278,7 @@ class PlannerPage {
 
 	panelExtension(perk) {
 		this.panelPerk = perk.id;
+		queueMicrotask(() => this.markTree());	// after showPerk has finished: the panel is open then
 		const box = el("section", "plan-panel");
 		const entry = this.tree?.entries.get(perk.id);
 		if (!entry) {
@@ -173,6 +316,9 @@ class PlannerPage {
 				el("span", null, `${FREE_LANCER_MARK} Free lancer`),
 				button("Remove", () => this.removeFreeLancer(perk)),
 			]));
+			if (this.analysis.lancers.find(lancer => lancer.perk === perk.id)?.free) {
+				box.append(el("p", "plan-panel-hint", "Removable for free: an active perk group gives it on the same or a lower tier."));
+			}
 		} else {
 			box.append(el("p", "plan-panel-hint", "Choosing another tier makes it a free lancer on that tier."));
 		}
@@ -208,14 +354,14 @@ class PlannerPage {
 		showTab(this.prefs.tab);
 
 		const chooser = el("aside", "chooser parchment", [
-			el("div", "chooser-head", [tabSwitch, button("Hide", () => this.setChooser(false))]),
+			el("div", "chooser-head", tabSwitch),
 			tabs.perks,
 			tabs.groups,
 		]);
 		chooser.setAttribute("aria-label", "Chooser");
 		chooser.addEventListener("click", event => this.chooserClick(event));
-		chooser.addEventListener("mouseover", event => this.hint(event.target.closest(".chooser-perk")?.dataset.perk ?? null));
-		chooser.addEventListener("mouseleave", () => this.hint(null));
+		chooser.addEventListener("mouseover", event => this.hint(this.hintedPerks(event.target)));
+		chooser.addEventListener("mouseleave", () => this.hint([]));
 		return chooser;
 	}
 
@@ -249,12 +395,7 @@ class PlannerPage {
 			for (const group of groups) {
 				const name = el("div", "chooser-group-name");
 				if (this.ds.gfx(group.icon)) name.append(image(this.ds, group.icon, "", "group-icon"));
-				const label = el("span", null, this.perkIndex.groupLabels.get(group.id) ?? group.name);
-				if (group.id !== this.ds.defaultPerkGroup) {	// the default group's tooltip is too tall to show
-					label.className = "tt-link";
-					label.dataset.group = group.id;
-				}
-				name.append(label);
+				name.append(this.groupName(group));
 
 				const perks = el("div", "chooser-group-perks");
 				for (const id of model.groupPerks(this.ds, group)) {
@@ -316,19 +457,65 @@ class PlannerPage {
 		for (const { group, row } of this.groupRows) row.classList.toggle("is-active", active.has(group.id));
 	}
 
-	// Hovering a perk in the chooser marks it in the tree, the same way as the perk the detail panel shows
-	hint(id) {
-		for (const node of this.treeBox.querySelectorAll(".is-hinted")) node.classList.remove("is-hinted");
-		if (id) this.treeBox.querySelector(`.perk-tile[data-perk="${CSS.escape(id)}"]`)?.classList.add("is-hinted");
+	// What hovering in the chooser marks in the tree: a perk row its perk, a group row all perks of that group
+	hintedPerks(target) {
+		const perkRow = target.closest(".chooser-perk");
+		if (perkRow) return [perkRow.dataset.perk];
+		const groupRow = target.closest("[data-group-row]");
+		const group = groupRow ? this.ds.groupById.get(groupRow.dataset.groupRow) : null;
+		return group ? model.groupPerks(this.ds, group) : [];
 	}
 
-	setChooser(open) {
-		this.prefs.chooserOpen = open;
-		storage.savePrefs(this.prefs);
-		this.chooser.hidden = !open;
-		this.showChooser.hidden = open;
-		document.body.classList.toggle("chooser-open", open);
+	// Marks perks in the tree the same way as the perk the detail panel shows
+	hint(ids) {
+		for (const node of this.treeBox.querySelectorAll(".is-hinted")) node.classList.remove("is-hinted");
+		for (const id of ids) this.treeBox.querySelector(`.perk-tile[data-perk="${CSS.escape(id)}"]`)?.classList.add("is-hinted");
 	}
+
+	setLocked(on) {
+		this.prefs.locked = on;
+		storage.savePrefs(this.prefs);
+		if (on) closePanel();
+		this.applyLayout();
+	}
+
+	// A checkbox for a display setting: stored, then the page drawn anew
+	prefCheckbox(label, key) {
+		return checkbox(label, this.prefs[key], on => {
+			this.prefs[key] = on;
+			storage.savePrefs(this.prefs);
+			this.render();
+		});
+	}
+
+	// The chooser shows unless the tree is locked
+	applyLayout() {
+		const open = !this.prefs.locked;
+		this.chooser.hidden = !open;
+		document.body.classList.toggle("chooser-open", open);
+		document.body.classList.toggle("tree-locked", this.prefs.locked);
+	}
+}
+
+// A labelled checkbox; onChange(checked) after every change
+function checkbox(label, checked, onChange) {
+	const box = el("input");
+	box.type = "checkbox";
+	box.checked = checked;
+	box.addEventListener("change", () => onChange(box.checked));
+	return el("label", "plan-check", [box, label]);
+}
+
+// One entry's tags: its category (mandatory in bold), then an extra tag if any
+function tags(category, extra) {
+	const node = el("span", "plan-tags", el("span", `is-${category}`, CATEGORY_LABELS[category]));
+	if (extra) node.append(` · ${extra}`);
+	return node;
+}
+
+// A row of the group and free lancer tables: the name, then its state
+function tableRow(name, state) {
+	return el("tr", null, [el("td", null, name), el("td", null, state)]);
 }
 
 // The stored open tree if it belongs to this dataset (an old ID of this build counts), else a new tree.
