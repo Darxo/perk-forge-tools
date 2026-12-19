@@ -8,6 +8,8 @@
 // notes are part of the build, and so are the three checkboxes: a build opens as it was left.
 // A build with perks belongs to its dataset: the header's switcher is locked then, and a build opened with another dataset
 // reloads with its own; a build without perks moves to the dataset chosen (FRONTEND_PLAN.md, "Dataset lock").
+// Sharing (planner/share.js): a link #v1.… opens a build unsaved until the first change, as in the Tier List Maker; JSON
+// export and import.
 // Wording: the page says unlock / refund, like the game; the code and the build record say taken
 import { startPage } from "./core/page.js";
 import { lockDatasetSwitcher } from "./core/header.js";
@@ -24,11 +26,14 @@ import * as model from "./planner/model.js";
 import { analyze } from "./planner/analysis.js";
 import * as storage from "./planner/storage.js";
 import { choose } from "./planner/dialog.js";
+import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, buildFromHash, buildToJson, buildFromJson } from "./planner/share.js";
+import { fileName, download } from "./core/share.js";
 
 const TABS = [["groups", "Perk groups"], ["perks", "Perks"]];
 const PREF_DEFAULTS = { tab: "groups" };	// page settings; the checkboxes belong to each build (model.VIEW_DEFAULTS)
 const OLD_PREFS = ["chooserOpen", "enforceTierOrder", "locked", "showWarnings", "showAnalysis"];	// stored by earlier versions
 const SAVE_DELAY = 400;	// ms after the last change
+const STATUS_TIME = 5000;	// ms a message next to "Copy link" stays
 // The tier order is always checked; "Show warnings" hides the result. Kept apart, to come back as the checkbox
 // "Enforce tier order" once there are other warnings to show
 const ENFORCE_TIER_ORDER = true;
@@ -48,8 +53,9 @@ const LEGEND = [
 startPage({
 	tool: "planner",
 	title: "Perk Tree Planner",
-	render({ ds, index, main }) {
+	async render({ ds, index, main }) {
 		const page = new PlannerPage(ds, index, main);
+		await page.load();
 		if (!page.redirect) page.start();	// else the build's own dataset is loading
 	},
 });
@@ -63,14 +69,34 @@ class PlannerPage {
 		this.prefs = storage.loadPrefs(PREF_DEFAULTS);
 		if (!TABS.some(([id]) => id === this.prefs.tab)) this.prefs.tab = PREF_DEFAULTS.tab;
 		for (const key of OLD_PREFS) delete this.prefs[key];
-		Object.assign(this, pickBuild(ds, index));	// build, saved, foreign; or redirect
 		this.tree = null;
 		this.analysis = null;
 		this.query = "";	// chooser search
 		this.treeQuery = "";	// tree search
 		this.saveTimer = 0;
 		this.saveFailed = false;
+		this.statusTimer = 0;
+		this.fromLink = false;	// opened from a shared link and not saved yet
+		this.loadError = null;	// a link or file that could not be opened
 		this.panelPerk = null;	// the perk the detail panel shows (set whenever it opens, see panelExtension)
+	}
+
+	// Chooses the build: a shared link in the hash first, else pickBuild
+	async load() {
+		if (isShareHash(location.hash)) {
+			try {
+				this.build = await buildFromHash(location.hash, this.ds);
+				this.saved = false;
+				this.foreign = null;
+				this.fromLink = true;
+				return;
+			} catch (error) {
+				if (!(error instanceof ShareError)) console.error(error);
+				this.loadError = error instanceof ShareError ? error.message : "This perk tree link could not be opened.";
+				history.replaceState(null, "", location.pathname + location.search);	// drop the broken link
+			}
+		}
+		Object.assign(this, pickBuild(this.ds, this.datasetIndex));	// build, saved, foreign; or redirect
 	}
 
 	start() {
@@ -114,6 +140,7 @@ class PlannerPage {
 		this.applyLayout();
 		this.render();
 		this.renderNotices();
+		this.updateLinkLength();
 	}
 
 	// After every change of the tree: show it, refresh the open detail panel, then save
@@ -282,7 +309,8 @@ class PlannerPage {
 		this.changed();
 	}
 
-	// My builds (like "My tier lists"): the menu, new, duplicate, delete. The menu is a dropdown (page.js closes it)
+	// My builds (like "My tier lists"): the menu, new, duplicate, delete; sharing on the right. The menus are dropdowns
+	// (page.js closes them)
 
 	buildsToolbar() {
 		const popup = el("div", "list-popup parchment");
@@ -290,11 +318,27 @@ class PlannerPage {
 		menu.addEventListener("toggle", () => {
 			if (menu.open) this.fillBuildMenu(popup);
 		});
+
+		this.linkLength = el("span", "link-length");
+		this.linkStatus = el("span", "link-status");
+		const jsonMenu = el("details", "list-menu json-menu dropdown", [
+			el("summary", "control", "JSON ▾"),
+			el("div", "list-popup menu-actions parchment", [
+				button("Export as file", () => this.exportJson()),
+				button("Import a file…", () => this.importJson()),
+			]),
+		]);
+
 		return el("div", "planner-builds", [
 			menu,
 			button("+ New", () => location.assign(`${datasetUrl("planner.html", this.ds.entry.id)}&new`)),
 			button("Duplicate", () => this.duplicate()),
 			button("Delete", () => this.remove()),
+			el("span", "toolbar-spacer"),
+			this.linkStatus,
+			button("Copy link", () => this.copyLink()),
+			this.linkLength,
+			jsonMenu,
 		]);
 	}
 
@@ -348,6 +392,87 @@ class PlannerPage {
 		location.assign(`${datasetUrl("planner.html", this.ds.entry.id)}&new`);
 	}
 
+	// Sharing (like the Tier List Maker's): the link with its length, JSON export and import
+
+	async copyLink() {
+		this.flush();
+		let url;
+		try {
+			url = await shareUrl(this.build, this.ds);
+		} catch (error) {
+			console.error(error);
+			this.setStatus("This browser cannot build share links. Share the JSON file instead.");
+			return;
+		}
+		this.lengthRun = (this.lengthRun ?? 0) + 1;	// cancels updates still running: this URL is the newest
+		this.showLinkLength(url.length);
+		const tooLong = url.length > DISCORD_LIMIT;
+		try {
+			await navigator.clipboard.writeText(url);
+			this.setStatus(tooLong ? "Copied, but too long for one Discord message. Shorten notes or share the JSON file." : "Link copied.");
+		} catch {
+			window.prompt("Copy this link:", url);	// clipboard blocked
+		}
+	}
+
+	async updateLinkLength() {
+		try {
+			const run = this.lengthRun = (this.lengthRun ?? 0) + 1;
+			const length = (await shareUrl(this.build, this.ds)).length;
+			if (run === this.lengthRun) this.showLinkLength(length);	// an older, slower run must not overwrite a newer one
+		} catch {
+			this.linkLength.textContent = "";
+		}
+	}
+
+	showLinkLength(length) {
+		const tooLong = length > DISCORD_LIMIT;
+		this.linkLength.textContent = `${length} / ${DISCORD_LIMIT}`;
+		this.linkLength.classList.toggle("too-long", tooLong);
+		this.linkLength.title = tooLong
+			? "Longer than one Discord message allows. Shorten notes or share the JSON file."
+			: "Length of the share link. Discord allows 2,000 characters per message.";
+	}
+
+	setStatus(text) {
+		clearTimeout(this.statusTimer);
+		this.linkStatus.textContent = text;
+		this.statusTimer = setTimeout(() => this.linkStatus.textContent = "", STATUS_TIME);
+	}
+
+	exportJson() {
+		this.flush();
+		download(new Blob([buildToJson(this.build)], { type: "application/json" }), `${fileName(this.build.title, "perk-tree")}.json`);
+	}
+
+	// Saves the file's build as a new entry and opens it with its own dataset (the current one if that is not hosted)
+	importJson() {
+		const input = el("input");
+		input.type = "file";
+		input.accept = ".json,application/json";
+		input.addEventListener("change", async () => {
+			const file = input.files?.[0];
+			if (!file) return;
+			try {
+				const build = buildFromJson(await file.text());
+				const home = findDataset(this.datasetIndex, build.dataset) ?? this.ds.entry;
+				build.dataset = home.id;
+				build.datasetInfo = { ...build.datasetInfo, family: home.family, version: home.version, label: home.label };
+				if (!storage.saveBuild(build)) {
+					this.saveFailed = true;
+					this.renderNotices();
+					return;
+				}
+				location.assign(buildUrl(build));
+			} catch (error) {
+				if (!(error instanceof ShareError)) console.error(error);
+				this.loadError = error instanceof ShareError ? error.message : "This file could not be read.";
+				this.renderNotices();
+			}
+		});
+		input.click();
+	}
+
 	// Title, author and description, above the tree
 
 	heading() {
@@ -387,6 +512,13 @@ class PlannerPage {
 
 	renderNotices() {
 		const notes = [];
+		if (this.loadError) notes.push(this.loadError);
+		if (this.fromLink) {
+			notes.push([
+				"Opened from a shared link. Your first change saves it to My builds.",
+				button("Save to My builds", () => this.save()),
+			]);
+		}
 		if (this.foreign) {
 			notes.push(`This build was made with ${this.datasetLabel(this.foreign, this.build.datasetInfo?.label)}, `
 				+ `which this site does not have (any more). It is shown with ${this.ds.entry.label}.`);
@@ -398,20 +530,22 @@ class PlannerPage {
 				+ "They stay in the build, unused, and return with a dataset that has them.");
 		}
 		if (this.saveFailed) notes.push("Could not save: the browser's storage is full or disabled. Changes on this page will be lost.");
-		this.notices.replaceChildren(...notes.map(text => el("p", "notice", text)));
+		this.notices.replaceChildren(...notes.map(content => el("p", "notice", content)));
 	}
 
 	datasetLabel(id, fallback) {
 		return this.datasetIndex.datasets.find(d => d.id === id)?.label ?? findDataset(this.datasetIndex, id)?.label ?? fallback ?? id;
 	}
 
-	// Saving: shortly after the last change; a new build only once it differs from a new tree
+	// Saving: shortly after the last change; a new build only once it differs from a new tree (a build from a link
+	// at its first change, or with the notice's button). The link length follows every change
 
 	scheduleSave() {
 		clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = 0;
 			this.save();
+			this.updateLinkLength();
 		}, SAVE_DELAY);
 	}
 
@@ -423,7 +557,7 @@ class PlannerPage {
 	}
 
 	save() {
-		if (!this.saved && model.isUntouched(this.ds, this.build)) return;
+		if (!this.saved && !this.fromLink && model.isUntouched(this.ds, this.build)) return;
 		const failed = !storage.saveBuild(this.build);
 		if (failed !== this.saveFailed) {
 			this.saveFailed = failed;
@@ -431,7 +565,9 @@ class PlannerPage {
 		}
 		if (!failed && !this.saved) {
 			this.saved = true;
+			this.fromLink = false;
 			setUrlBuild(this.build.id);
+			this.renderNotices();
 		}
 	}
 
@@ -805,10 +941,11 @@ function buildUrl(build) {
 	return `${datasetUrl("planner.html", build.dataset)}&build=${encodeURIComponent(build.id)}`;
 }
 
-// The saved build in the URL, so a reload opens it
+// The saved build in the URL; a shared link's hash goes, so a reload opens the saved build
 function setUrlBuild(id) {
 	const url = new URL(location.href);
 	url.searchParams.set("build", id);
 	url.searchParams.delete("new");
+	url.hash = "";
 	history.replaceState(null, "", url);
 }

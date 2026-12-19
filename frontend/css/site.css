@@ -150,6 +150,7 @@ body.panel-open { padding-right: 24rem; }
 .link-length { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .link-length.too-long { color: var(--warn); font-weight: bold; }
 .link-status { color: var(--text-dim); font-size: .85rem; }
+.notice .control { margin-left: .6rem; }	/* "Save to My …" in the notice of a shared link */
 
 /* Title and author of a saved item, edited in place on the dark page */
 .title-input, .author-input {
