@@ -3,14 +3,19 @@
 // The tree is derived from the build (planner/model.js): active perk groups and free lancer perks. A click on a perk in the
 // tree opens its detail panel (core/panel.js) with the planner's actions; a second click on the perk the panel shows unlocks
 // or refunds it. The chooser is always open; "Lock tree" hides it, and a click unlocks or refunds directly.
-// The open tree is kept in local storage, written only when it changes (FRONTEND_PLAN.md, "Stored build record").
+// "My builds" (like "My tier lists"): every build is saved in local storage on every change, once it differs from a new
+// tree (FRONTEND_PLAN.md, "Stored build record"); the URL names it (&build=<id>). Title, author, description and perk
+// notes are part of the build, and so are the three checkboxes: a build opens as it was left.
 // Wording: the page says unlock / refund, like the game; the code and the build record say taken
 import { startPage } from "./core/page.js";
 import { findDataset } from "./core/data.js";
 import { perkTile, image } from "./core/perkview.js";
 import { setPanelExtension, showPerk, closePanel } from "./core/panel.js";
+import { setTooltipCompanion } from "./core/tooltip.js";
 import { PerkIndex } from "./core/filters.js";
 import { button, searchInput, switchButtons } from "./core/controls.js";
+import { datasetUrl } from "./core/tools.js";
+import { noteField, renderNote } from "./core/notes.js";
 import { el } from "./core/dom.js";
 import * as model from "./planner/model.js";
 import { analyze } from "./planner/analysis.js";
@@ -18,7 +23,9 @@ import * as storage from "./planner/storage.js";
 import { choose } from "./planner/dialog.js";
 
 const TABS = [["groups", "Perk groups"], ["perks", "Perks"]];
-const PREF_DEFAULTS = { tab: "groups", locked: false, showWarnings: true, showAnalysis: true };
+const PREF_DEFAULTS = { tab: "groups" };	// page settings; the checkboxes belong to each build (model.VIEW_DEFAULTS)
+const OLD_PREFS = ["chooserOpen", "enforceTierOrder", "locked", "showWarnings", "showAnalysis"];	// stored by earlier versions
+const SAVE_DELAY = 400;	// ms after the last change
 // The tier order is always checked; "Show warnings" hides the result. Kept apart, to come back as the checkbox
 // "Enforce tier order" once there are other warnings to show
 const ENFORCE_TIER_ORDER = true;
@@ -47,16 +54,17 @@ class PlannerPage {
 	constructor(ds, index, main) {
 		this.ds = ds;
 		this.main = main;
+		this.datasetIndex = index;
 		this.perkIndex = new PerkIndex(ds);
 		this.prefs = storage.loadPrefs(PREF_DEFAULTS);
 		if (!TABS.some(([id]) => id === this.prefs.tab)) this.prefs.tab = PREF_DEFAULTS.tab;
-		delete this.prefs.chooserOpen;	// stored by earlier versions: the chooser could be hidden then
-		delete this.prefs.enforceTierOrder;	// stored by earlier versions: a checkbox then
-		this.build = openBuild(ds, index);
+		for (const key of OLD_PREFS) delete this.prefs[key];
+		Object.assign(this, pickBuild(ds, index));	// build, saved, movedFrom
 		this.tree = null;
 		this.analysis = null;
 		this.query = "";	// chooser search
 		this.treeQuery = "";	// tree search
+		this.saveTimer = 0;
 		this.saveFailed = false;
 		this.panelPerk = null;	// the perk the detail panel shows (set whenever it opens, see panelExtension)
 	}
@@ -65,15 +73,16 @@ class PlannerPage {
 		this.treeBox = el("div", "plan-tree");
 		this.treeBox.addEventListener("click", event => this.treeClick(event));
 		this.info = el("div", "plan-info-area");
+		this.notices = el("div", "planner-notices");
 		const treeSearch = searchInput("Search the tree", "", value => {
 			this.treeQuery = value;
 			this.markTree();
 		});
-		const lock = checkbox("Lock tree", this.prefs.locked, on => this.setLocked(on));
+		const lock = checkbox("Lock tree", this.build.view.locked, on => this.setLocked(on));
 		lock.title = "Hides the chooser; a click on a perk unlocks or refunds it";
-		const warnings = this.prefCheckbox("Show warnings", "showWarnings");
+		const warnings = this.viewCheckbox("Show warnings", "showWarnings");
 		warnings.title = "Warns if the unlocked perks cannot be unlocked in any order (a perk on tier N needs N−1 perks before it): below the tree, and with a ! on the perks";
-		const analysis = this.prefCheckbox("Show analysis", "showAnalysis");
+		const analysis = this.viewCheckbox("Show analysis", "showAnalysis");
 		analysis.title = "The active perk groups and free lancers with their state, below the tree";
 
 		this.main.replaceChildren(
@@ -83,33 +92,39 @@ class PlannerPage {
 				el("br"),
 				"Click a perk in the tree for its details; click it again to unlock or refund it.",
 			]),
-			el("div", "planner-toolbar", [button("New tree", () => this.newTree()), treeSearch, lock, warnings, analysis]),
+			this.buildsToolbar(),
+			this.notices,
+			this.heading(),
+			this.description(),
+			el("div", "planner-toolbar", [treeSearch, lock, warnings, analysis]),
 			this.treeBox,
 			this.info,
 		);
 		this.chooser = this.buildChooser();
 		document.body.append(this.chooser);
 		setPanelExtension(perk => this.panelExtension(perk));
+		setTooltipCompanion(anchor => this.noteTooltip(anchor.dataset.perk));
 		// The panel closes without telling (Esc, ×): the marks that depend on it follow the body's panel-open class
 		new MutationObserver(() => this.markTree()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+		window.addEventListener("pagehide", () => this.flush());
 		this.applyLayout();
 		this.render();
+		this.renderNotices();
 	}
 
-	// After every change of the build: show it, refresh the open detail panel, then store it
+	// After every change of the tree: show it, refresh the open detail panel, then save
 	changed() {
 		this.render();
 		if (this.panelPerk && document.body.classList.contains("panel-open")) {
 			const perk = this.ds.perkById.get(this.panelPerk);
 			if (perk) showPerk(this.ds, perk);
 		}
-		this.saveFailed = !storage.saveOpen(this.build);
-		this.renderInfo();
+		this.scheduleSave();
 	}
 
 	render() {
 		this.tree = model.deriveTree(this.ds, this.build);
-		model.pruneTaken(this.build, this.tree);
+		model.pruneTaken(this.ds, this.build, this.tree);
 		this.analysis = analyze(this.ds, this.build, this.tree);
 		this.renderTree();
 		this.renderChooserState();
@@ -117,7 +132,7 @@ class PlannerPage {
 	}
 
 	// The pinned perk (its tile carries is-selected while the panel is open) stays marked across the re-render.
-	// Badges sit in one corner box per tile: free lancer, unreachable by the tier order (a warning; a note mark later)
+	// Badges sit in one corner box per tile: free lancer, unreachable by the tier order (a warning), perk note
 	renderTree() {
 		const selected = this.treeBox.querySelector(".is-selected")?.dataset.perk;
 		const taken = new Set(this.build.taken);
@@ -130,6 +145,7 @@ class PlannerPage {
 				const badges = [];
 				if (this.tree.entries.get(id).freeLancer != null) badges.push(el("span", "badge", FREE_LANCER_MARK));
 				if (unreachable.has(id)) badges.push(el("span", "badge badge-warn", WARNING_MARK));
+				if (this.build.perkNotes[id]) badges.push(el("span", "badge badge-note"));
 				if (badges.length) tile.append(el("span", "perk-badges", badges));
 				return tile;
 			});
@@ -164,7 +180,7 @@ class PlannerPage {
 
 	// The tier order is checked (ENFORCE_TIER_ORDER) and its warnings shown ("Show warnings")
 	warnTierOrder() {
-		return ENFORCE_TIER_ORDER && this.prefs.showWarnings;
+		return ENFORCE_TIER_ORDER && this.build.view.showWarnings;
 	}
 
 	// Below the tree: perk points, always; the tier order warning ("Show warnings"). Then the analysis ("Show analysis"),
@@ -192,9 +208,8 @@ class PlannerPage {
 				list,
 			]));
 		}
-		if (this.saveFailed) parts.push(el("p", "notice", "Could not save: the browser's storage is full or disabled. This tree is lost on reload."));
 
-		const listed = this.prefs.showAnalysis
+		const listed = this.build.view.showAnalysis
 			&& (lancers.length > 0 || groups.some(({ group }) => group.id !== this.ds.defaultPerkGroup));
 		if (listed) {
 			const columns = [];
@@ -251,7 +266,7 @@ class PlannerPage {
 	treeClick(event) {
 		const tile = event.target.closest(".perk-tile");
 		if (!tile) return;
-		if (this.prefs.locked) {
+		if (this.build.view.locked) {
 			event.stopPropagation();
 		} else if (!tile.classList.contains("is-selected") || !document.body.classList.contains("panel-open")) {
 			return;
@@ -260,26 +275,198 @@ class PlannerPage {
 		this.changed();
 	}
 
-	async newTree() {
-		if (!model.isUntouched(this.ds, this.build)) {
-			const choice = await choose({
-				title: "Start a new tree?",
-				text: "The current tree is not saved anywhere else and will be lost.",
-				choices: [{ value: "new", label: "Start a new tree" }],
-			});
-			if (choice !== "new") return;
-		}
-		this.build = model.newBuild(this.ds);
-		this.changed();
+	// My builds (like "My tier lists"): the menu, new, duplicate, delete. The menu is a dropdown (page.js closes it)
+
+	buildsToolbar() {
+		const popup = el("div", "list-popup parchment");
+		const menu = el("details", "list-menu dropdown", [el("summary", "control", "My builds ▾"), popup]);
+		menu.addEventListener("toggle", () => {
+			if (menu.open) this.fillBuildMenu(popup);
+		});
+		return el("div", "planner-builds", [
+			menu,
+			button("+ New", () => location.assign(`${datasetUrl("planner.html", this.ds.entry.id)}&new`)),
+			button("Duplicate", () => this.duplicate()),
+			button("Delete", () => this.remove()),
+		]);
 	}
 
-	// Detail panel: below the perk, its state and what the planner can do with it. Built anew on every change (changed()).
-	// The perk's groups are not repeated here: the perk group lines above name them; they are turned off in the chooser
+	fillBuildMenu(popup) {
+		this.flush();	// so the menu shows the current title
+		const builds = storage.allBuilds();
+		if (!builds.length) {
+			popup.replaceChildren(el("p", "list-empty", "No saved builds yet. A build is saved as soon as it differs from a new tree."));
+			return;
+		}
+		const table = el("table");
+		for (const build of builds) {
+			const link = el("a", build.id === this.build.id ? "current" : null, buildName(build));
+			link.href = buildUrl(build);
+			table.append(el("tr", null, [
+				el("td", null, link),
+				el("td", "list-meta", this.datasetLabel(build.dataset, build.datasetInfo?.label)),
+				el("td", "list-meta", `${build.taken.length} unlocked`),
+				el("td", "list-meta", (build.updated ?? "").slice(0, 10)),
+			]));
+		}
+		popup.replaceChildren(el("div", "list-popup-title", `My builds (${builds.length})`), table);
+	}
+
+	duplicate() {
+		this.flush();
+		const copy = model.copyBuild(this.build);
+		copy.title = `${buildName(this.build)} (copy)`;
+		if (!storage.saveBuild(copy)) {
+			this.saveFailed = true;
+			this.renderNotices();
+			return;
+		}
+		location.assign(buildUrl(copy));
+	}
+
+	async remove() {
+		if (this.saved) {
+			const choice = await choose({
+				title: `Delete "${buildName(this.build)}"?`,
+				text: "It is removed from My builds. This cannot be undone.",
+				choices: [{ value: "delete", label: "Delete" }],
+			});
+			if (choice !== "delete") return;
+		}
+		clearTimeout(this.saveTimer);
+		this.saveTimer = 0;
+		if (this.saved) storage.deleteBuild(this.build.id);
+		this.saved = false;
+		this.build = model.newBuild(this.ds);	// nothing left to save on pagehide
+		location.assign(`${datasetUrl("planner.html", this.ds.entry.id)}&new`);
+	}
+
+	// Title, author and description, above the tree
+
+	heading() {
+		return el("div", "planner-heading", [
+			this.textField("title-input", "Untitled perk tree", this.build.title, 120, value => this.build.title = value),
+			el("span", "by", "by"),
+			this.textField("author-input", "Author", this.build.author, 60, value => this.build.author = value),
+		]);
+	}
+
+	textField(className, placeholder, value, maxLength, set) {
+		const input = el("input", className);
+		input.type = "text";
+		input.placeholder = placeholder;
+		input.value = value;
+		input.maxLength = maxLength;
+		input.setAttribute("aria-label", placeholder);
+		input.addEventListener("input", () => {
+			set(input.value);
+			this.scheduleSave();
+		});
+		return input;
+	}
+
+	description() {
+		return noteField(this.ds, {
+			value: this.build.description,
+			className: "build-note",
+			addLabel: "+ Add a description",
+			placeholder: "What this perk tree is for: the brother, his role, the plan. Mention perks as [Name].",
+			onInput: text => {
+				this.build.description = text;
+				this.scheduleSave();
+			},
+		});
+	}
+
+	renderNotices() {
+		const notes = [];
+		if (this.movedFrom && findDataset(this.datasetIndex, this.movedFrom)?.id !== this.ds.entry.id) {
+			notes.push(`This build was made with ${this.datasetLabel(this.movedFrom)} and now uses ${this.ds.entry.label}.`);
+		}
+		const missing = this.build.groups.filter(id => !this.ds.groupById.has(id)).length
+			+ this.build.freeLancers.filter(lancer => !this.ds.perkById.has(lancer.perk)).length;
+		if (missing) {
+			notes.push(`${missing} ${missing === 1 ? "perk group or free lancer is" : "perk groups or free lancers are"} not in ${this.ds.entry.label}. `
+				+ "They stay in the build, unused, and return with a dataset that has them.");
+		}
+		if (this.saveFailed) notes.push("Could not save: the browser's storage is full or disabled. Changes on this page will be lost.");
+		this.notices.replaceChildren(...notes.map(text => el("p", "notice", text)));
+	}
+
+	datasetLabel(id, fallback) {
+		return this.datasetIndex.datasets.find(d => d.id === id)?.label ?? findDataset(this.datasetIndex, id)?.label ?? fallback ?? id;
+	}
+
+	// Saving: shortly after the last change; a new build only once it differs from a new tree
+
+	scheduleSave() {
+		clearTimeout(this.saveTimer);
+		this.saveTimer = setTimeout(() => {
+			this.saveTimer = 0;
+			this.save();
+		}, SAVE_DELAY);
+	}
+
+	flush() {
+		if (!this.saveTimer) return;
+		clearTimeout(this.saveTimer);
+		this.saveTimer = 0;
+		this.save();
+	}
+
+	save() {
+		if (!this.saved && model.isUntouched(this.ds, this.build)) return;
+		const failed = !storage.saveBuild(this.build);
+		if (failed !== this.saveFailed) {
+			this.saveFailed = failed;
+			this.renderNotices();
+		}
+		if (!failed && !this.saved) {
+			this.saved = true;
+			setUrlBuild(this.build.id);
+		}
+	}
+
+	// Perk notes: an editor in the detail panel, a dot on the tile, the note beside the perk tooltip
+
+	panelNote(perk) {
+		return el("section", "panel-note", [
+			el("h3", "panel-note-title", "Your note"),
+			noteField(this.ds, {
+				value: this.build.perkNotes[perk.id] ?? "",
+				className: "perk-note-field",
+				addLabel: "+ Add a note to this perk",
+				placeholder: "Why this perk is in the tree. Mention perks as [Name].",
+				onInput: text => {
+					if (text) this.build.perkNotes[perk.id] = text;
+					else delete this.build.perkNotes[perk.id];
+					this.scheduleSave();
+				},
+				onDone: () => this.renderTree(),
+			}),
+		]);
+	}
+
+	// The perk note beside the perk tooltip; null without a note
+	noteTooltip(perkId) {
+		const note = perkId ? this.build.perkNotes[perkId] : null;
+		if (!note) return null;
+		return el("div", null, [el("div", "tt-title", "Note"), el("div", "note-text", renderNote(this.ds, note))]);
+	}
+
+	// Detail panel: below the perk, its state and what the planner can do with it, then the perk note. Built anew on every
+	// change (changed()). A perk from groups does not repeat its groups: the perk group lines above name them
 
 	panelExtension(perk) {
 		this.panelPerk = perk.id;
 		queueMicrotask(() => this.markTree());	// after showPerk has finished: the panel is open then
 		const box = el("section", "plan-panel");
+		this.panelActions(box, perk);
+		box.append(this.panelNote(perk));
+		return box;
+	}
+
+	panelActions(box, perk) {
 		const entry = this.tree?.entries.get(perk.id);
 		if (!entry) {
 			box.append(
@@ -289,7 +476,7 @@ class PlannerPage {
 					this.changed();
 				}),
 			);
-			return box;
+			return;
 		}
 
 		// The state as a banner; planner.css also gives the panel's perk icon the tree's look (grey, or the gold glow)
@@ -324,7 +511,6 @@ class PlannerPage {
 		} else {
 			box.append(el("p", "plan-panel-hint", "Choosing another tier makes it a free lancer on that tier."));
 		}
-		return box;
 	}
 
 	// A free lancer's named perk groups (the default group left out: it holds every perk), each with the perk's tier in it and
@@ -524,27 +710,27 @@ class PlannerPage {
 	}
 
 	setLocked(on) {
-		this.prefs.locked = on;
-		storage.savePrefs(this.prefs);
+		this.build.view.locked = on;
+		this.scheduleSave();
 		if (on) closePanel();
 		this.applyLayout();
 	}
 
-	// A checkbox for a display setting: stored, then the page drawn anew
-	prefCheckbox(label, key) {
-		return checkbox(label, this.prefs[key], on => {
-			this.prefs[key] = on;
-			storage.savePrefs(this.prefs);
+	// A checkbox for a display setting of the build: saved with it, then the page drawn anew
+	viewCheckbox(label, key) {
+		return checkbox(label, this.build.view[key], on => {
+			this.build.view[key] = on;
+			this.scheduleSave();
 			this.render();
 		});
 	}
 
 	// The chooser shows unless the tree is locked
 	applyLayout() {
-		const open = !this.prefs.locked;
+		const open = !this.build.view.locked;
 		this.chooser.hidden = !open;
 		document.body.classList.toggle("chooser-open", open);
-		document.body.classList.toggle("tree-locked", this.prefs.locked);
+		document.body.classList.toggle("tree-locked", this.build.view.locked);
 	}
 }
 
@@ -569,13 +755,44 @@ function tableRow(name, state) {
 	return el("tr", null, [el("td", null, name), el("td", null, state)]);
 }
 
-// The stored open tree if it belongs to this dataset (an old ID of this build counts), else a new tree.
-// A new tree is not stored before its first change, so the stored one survives a visit with another dataset
-function openBuild(ds, index) {
-	const stored = storage.loadOpen();
-	if (stored && findDataset(index, stored.dataset)?.id === ds.entry.id) {
-		stored.dataset = ds.entry.id;
-		return stored;
+// The build to show (like the tier list's pickList): ?build=<id> if saved (moved to this dataset if it was made with
+// another), &new for a new one, else the newest saved build of this dataset (an old ID of this build counts), else a new one
+function pickBuild(ds, index) {
+	const params = new URLSearchParams(location.search);
+	const fresh = () => ({ build: model.newBuild(ds), saved: false, movedFrom: null });
+	if (params.has("new")) return fresh();
+
+	const builds = storage.allBuilds();	// newest first
+	const wanted = builds.find(b => b.id === params.get("build"));
+	if (wanted) {
+		const movedFrom = wanted.dataset !== ds.entry.id ? wanted.dataset : null;
+		if (movedFrom) {
+			model.moveBuild(wanted, ds);
+			storage.saveBuild(wanted);
+		}
+		return { build: wanted, saved: true, movedFrom };
 	}
-	return model.newBuild(ds);
+	const recent = builds.find(b => findDataset(index, b.dataset)?.id === ds.entry.id);
+	if (recent) {
+		if (recent.dataset !== ds.entry.id) model.moveBuild(recent, ds);	// an old ID of this build: stored with the next change
+		setUrlBuild(recent.id);
+		return { build: recent, saved: true, movedFrom: null };
+	}
+	return fresh();
+}
+
+function buildName(build) {
+	return build.title.trim() || "Untitled perk tree";
+}
+
+function buildUrl(build) {
+	return `${datasetUrl("planner.html", build.dataset)}&build=${encodeURIComponent(build.id)}`;
+}
+
+// The saved build in the URL, so a reload opens it
+function setUrlBuild(id) {
+	const url = new URL(location.href);
+	url.searchParams.set("build", id);
+	url.searchParams.delete("new");
+	history.replaceState(null, "", url);
 }

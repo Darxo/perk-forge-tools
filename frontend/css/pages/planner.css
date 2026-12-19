@@ -1,5 +1,19 @@
 /* pages/planner.css: the Perk Tree Planner */
 
+/* My builds, title and author, description (menu and fields: site.css) */
+.planner-builds { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0 1rem; }
+.planner-notices .notice { margin: 0 0 .75rem; }
+.planner-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: .25rem 1rem;
+	margin-bottom: .5rem;
+}
+.build-note { margin-bottom: .5rem; color: var(--text); }
+.build-note.is-empty .note-add { padding: 0; }
+.build-note .tt-link { color: var(--gold); }	/* perk links on the dark page: gold instead of the parchment's brown */
+
 .planner-toolbar {
 	display: flex;
 	flex-wrap: wrap;
@@ -62,6 +76,14 @@
 }
 .badge { color: var(--text); text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .badge-warn { color: var(--warn); font-weight: bold; }
+.badge-note {	/* a perk note: a gold dot, as in the tier list */
+	align-self: center;
+	width: 8px;
+	height: 8px;
+	background: var(--gold);
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px #000a;
+}
 
 /* Below the tree: perk points, tier order warning (a heading, then one line per perk), then the group list in three
    columns: active perk groups, free lancers, legend. The legend always sits in the right column; when only one of the
@@ -108,6 +130,7 @@
 }
 .plan-panel + .panel-link { margin-top: .75rem; }
 .plan-rule { margin: .75rem 0; border: 0; border-top: 1px solid var(--parchment-edge); }
+.plan-panel .panel-note { margin-top: .75rem; padding-top: .75rem; border-top-color: var(--parchment-edge); }	/* the same line */
 .plan-state {
 	display: flex;
 	align-items: center;

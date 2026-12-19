@@ -6,6 +6,8 @@
 export const ROWS = 7;	// always 7 rows: perks on row 8 or later of a group go into row 7
 export const BUILD_VERSION = 1;
 const ORIGINS = ["new", "link", "file"];	// made here, opened from a share link, imported from a file
+// The page's checkboxes, stored with each build: a build opens as it was left
+export const VIEW_DEFAULTS = { locked: false, showWarnings: true, showAnalysis: true };
 
 // A new tree: the default perk group turned on where the dataset has one (Vanilla, format 2), else empty
 export function newBuild(ds) {
@@ -24,7 +26,25 @@ export function newBuild(ds) {
 		freeLancers: [],	// { perk, tier }
 		taken: [],
 		perkNotes: {},	// perk ID -> note
+		view: { ...VIEW_DEFAULTS },
 	};
+}
+
+// A copy as a new build of its own (Duplicate): new ID and dates, everything else the same
+export function copyBuild(build) {
+	return {
+		...structuredClone(build),
+		id: newId(),
+		created: new Date().toISOString(),
+		updated: null,
+	};
+}
+
+// Moves a build to another dataset (the dataset switcher with a build open). Perks and groups the new dataset lacks stay
+// in the record, unused, and return with a dataset that has them
+export function moveBuild(build, ds) {
+	build.dataset = ds.entry.id;
+	build.datasetInfo = { ...build.datasetInfo, family: ds.entry.family, version: ds.entry.version, label: ds.entry.label };
 }
 
 // A stored record as a build: missing fields get their defaults, unknown fields stay (a newer page may have written them).
@@ -42,6 +62,9 @@ export function normalizeBuild(raw) {
 	if (raw.perkNotes && typeof raw.perkNotes === "object") {
 		for (const [id, note] of Object.entries(raw.perkNotes)) if (typeof note === "string" && note) perkNotes[id] = note;
 	}
+	const rawView = raw.view && typeof raw.view === "object" ? raw.view : {};
+	const view = { ...rawView };
+	for (const [key, value] of Object.entries(VIEW_DEFAULTS)) view[key] = typeof rawView[key] === "boolean" ? rawView[key] : value;
 	return {
 		...raw,
 		version: Number.isInteger(raw.version) && raw.version > BUILD_VERSION ? raw.version : BUILD_VERSION,
@@ -58,6 +81,7 @@ export function normalizeBuild(raw) {
 		freeLancers: [...freeLancers.values()],
 		taken: ids(raw.taken),
 		perkNotes,
+		view,
 	};
 }
 
@@ -96,9 +120,10 @@ export function deriveTree(ds, build) {
 	return { entries, rows };
 }
 
-// Taken perks are always part of the tree: drops any that are not (e.g. a perk the dataset lacks)
-export function pruneTaken(build, tree) {
-	build.taken = build.taken.filter(id => tree.entries.has(id));
+// Taken perks are always part of the tree: drops any that left it. Perks the dataset lacks stay (a build moved to another
+// dataset keeps them for a dataset that has them); they count nowhere (analysis.js uses the taken perks in the tree)
+export function pruneTaken(ds, build, tree) {
+	build.taken = build.taken.filter(id => tree.entries.has(id) || !ds.perkById.has(id));
 }
 
 export function toggleTaken(build, id) {
@@ -112,7 +137,7 @@ export function turnOnGroup(build, groupId) {
 // Taken perks that turning the group off would remove from the tree: no free lancer and no other active group gives them
 export function takenLeaving(ds, build, groupId) {
 	const after = deriveTree(ds, { ...build, groups: build.groups.filter(g => g !== groupId) });
-	return build.taken.filter(id => !after.entries.has(id));
+	return build.taken.filter(id => ds.perkById.has(id) && !after.entries.has(id));	// perks the dataset lacks are in no tree
 }
 
 // Turns the group off; taken perks that leave the tree with it are refunded. Free lancers and perks of other active
