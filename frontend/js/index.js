@@ -13,9 +13,9 @@ startPage({
 			el("p", "page-intro", "Tools around the perks of Battle Brothers. Every perk is shown exactly as the game shows it, "
 				+ "with full descriptions, nested tooltips and perk groups, for each supported mod setup."),
 			tools,
+			feedback(),
 			el("h2", "section-title", "Datasets"),
 			datasetList(index, ds),
-			feedback(),
 		);
 	},
 });
@@ -36,7 +36,7 @@ function datasetList(index, ds) {
 	for (const family of index.families) {
 		const list = el("ul");
 		for (const entry of index.datasets.filter(d => d.family === family.id)) {
-			const details = ` · format ${entry.formatVersion} · ${entry.build}`;
+			const details = ` · f${entry.formatVersion} · ${entry.build}`;
 			if (entry.readable) {
 				const entryLink = el("a", entry.id === ds.entry.id ? "current" : null, entry.release);
 				entryLink.href = datasetUrl("browser.html", entry.id);

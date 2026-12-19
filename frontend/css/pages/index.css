@@ -31,7 +31,7 @@ a.tool-tile:hover { outline: 2px solid var(--gold); }
 .dataset-family li.unreadable { opacity: .55; }
 
 /* Feedback */
-.feedback { margin-top: 2.5rem; }
+.feedback { margin: 0 0 2.5rem; }
 .feedback-list { margin: 0; padding-left: 1.1rem; color: var(--text-dim); }
 .feedback-list li { margin: .3rem 0; }
 .feedback-list strong { color: var(--text); }
