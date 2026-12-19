@@ -5,7 +5,7 @@
 // add a new version, never change v1.
 import { PRESETS, normalizeList } from "./model.js";
 import { datasetUrl } from "../core/tools.js";
-import { REF } from "./notes.js";
+import { REF } from "../core/notes.js";
 
 export const DISCORD_LIMIT = 2000;	// characters per Discord message
 const PREFIX = "v1.";

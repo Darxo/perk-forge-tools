@@ -1,7 +1,7 @@
 // PNG export of a tier list (FRONTEND_PLAN.md, "Tier List Maker"): drawn on a canvas by the page itself, no libraries.
 // Title, author and dataset, list note, tier rows with icons and tier notes. Left out: per-perk notes (they belong
 // to hover), the pool, rows without perks and note. No footer for now. Colours and font come from base.css.
-import { REF } from "./notes.js";
+import { REF } from "../core/notes.js";
 
 const WIDTH = 1000;	// px of the picture's layout; drawn at SCALE for sharpness
 const SCALE = 2;

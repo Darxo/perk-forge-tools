@@ -14,7 +14,7 @@ import { findDataset } from "./core/data.js";
 import { el } from "./core/dom.js";
 import * as model from "./tierlist/model.js";
 import * as storage from "./tierlist/storage.js";
-import { noteField, renderNote } from "./tierlist/notes.js";
+import { noteField, renderNote } from "./core/notes.js";
 import { DISCORD_LIMIT, ShareError, isShareHash, shareUrl, listFromHash, listToJson, listFromJson } from "./tierlist/share.js";
 import { tierListPng, readableText, labelSize, LABEL_MAX } from "./tierlist/png.js";
 

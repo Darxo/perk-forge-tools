@@ -1,13 +1,14 @@
-// Notes of a tier list (FRONTEND_PLAN.md, "Tier List Maker"): shown as text with perk links, edited in a text field.
-// Perk references are stored as [@<perk ID>], so they survive renames and other datasets (Hardened shows the same ID
-// as "Shockwave", Reforged as "Concussive Strikes"). While editing they read [Name]; typing "[" suggests perks.
-import { button } from "../core/controls.js";
-import { image } from "../core/perkview.js";
-import { el } from "../core/dom.js";
+// Notes with perk links (the tier list's notes, the planner's description and perk notes): shown as text with perk links,
+// edited in a text field. Perk references are stored as [@<perk ID>], so they survive renames and other datasets
+// (Hardened shows the same ID as "Shockwave", Reforged as "Concussive Strikes"). While editing they read [Name];
+// typing "[" suggests perks.
+import { button } from "./controls.js";
+import { image } from "./perkview.js";
+import { el } from "./dom.js";
 
 export const NOTE_MAX = 2000;	// characters per note
 const SUGGESTIONS = 8;
-export const REF = /\[@([^\]\s]+)\]/g;	// stored form; also used by png.js and share.js
+export const REF = /\[@([^\]\s]+)\]/g;	// stored form; also used by tierlist/png.js and tierlist/share.js
 const NAMED = /\[([^\[\]\n]+)\]/g;	// editing form
 const OPEN_REF = /\[([^\[\]\n]{0,40})$/;	// an unfinished [Name before the caret
 

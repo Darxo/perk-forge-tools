@@ -9,29 +9,9 @@
 	margin-bottom: 1rem;
 }
 .toolbar-spacer { flex: 1; }
-.list-menu { position: relative; }
-.list-menu > summary { list-style: none; cursor: pointer; }
-.list-menu > summary::-webkit-details-marker { display: none; }
-.list-popup {
-	position: absolute;
-	top: calc(100% + .3rem);
-	left: 0;
-	z-index: 600;
-	width: max-content;
-	max-width: min(40rem, 90vw);
-	max-height: 60vh;
-	overflow-y: auto;
-	padding: .6rem .8rem;
-}
+/* My tier lists: site.css ("Saved items") */
 .json-menu .list-popup { left: auto; right: 0; }
 .menu-actions { display: flex; flex-direction: column; gap: .3rem; padding: .5rem; }
-.list-popup-title { margin-bottom: .3rem; font-weight: bold; }
-.list-popup table { border-collapse: collapse; font-size: .9rem; }
-.list-popup td { padding: .15rem .9rem .15rem 0; white-space: nowrap; }
-.list-popup a { color: var(--link); }
-.list-popup a.current { font-weight: bold; }
-.list-meta { color: var(--ink-dim); }
-.list-empty { margin: 0; color: var(--ink-dim); }
 
 .link-length { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .link-length.too-long { color: var(--warn); font-weight: bold; }
@@ -47,19 +27,7 @@
 	gap: .25rem 1rem;
 	margin-bottom: .5rem;
 }
-.title-input, .author-input {
-	padding: .1rem 0;
-	background: transparent;
-	border: 0;
-	border-bottom: 1px solid transparent;
-	font: inherit;
-}
-.title-input { flex: 1 1 24rem; color: var(--gold); font-size: 1.6rem; font-weight: bold; }
-.author-input { width: 14rem; color: var(--text); }
-.title-input:hover, .author-input:hover,
-.title-input:focus, .author-input:focus { border-bottom-color: var(--line); outline: none; }
-.title-input::placeholder, .author-input::placeholder { color: var(--text-dim); opacity: .6; }
-.by { color: var(--text-dim); }
+/* Title and author fields: site.css */
 
 /* Board */
 .tier-board { display: flex; flex-direction: column; gap: 4px; }
@@ -193,52 +161,7 @@ body.panel-open .pool-dock { right: 24rem; }
 .pool-body .perk-icon { width: 40px; height: 40px; }
 .pool-empty { margin: .75rem 0; color: var(--text-dim); text-align: center; }
 
-/* Notes: shown as text with perk links, edited in a text field */
-.note-text { white-space: pre-wrap; }
-.note:not(.is-editing):not(.is-empty) { display: flex; align-items: baseline; gap: .5rem; }
-.note:not(.is-editing):not(.is-empty) .note-text { flex: 1; }
-.note-add, .note-edit {
-	flex: none;
-	padding: 0 .3rem;
-	background: none;
-	color: var(--text-dim);
-	border: 0;
-	font: inherit;
-	font-size: .85rem;
-	cursor: pointer;
-}
-.note-add:hover, .note-edit:hover { color: var(--gold); }
-.note-editor { position: relative; }
-.note-input {
-	display: block;
-	width: 100%;
-	min-height: 3.2rem;
-	padding: .4rem .5rem;
-	background: var(--bg);
-	color: var(--text);
-	border: 1px solid var(--line);
-	border-radius: 3px;
-	font: inherit;
-	font-size: .95rem;
-	resize: vertical;
-}
-.note-input:focus { border-color: var(--gold); outline: none; }
-.note-hint { margin-top: .15rem; color: var(--text-dim); font-size: .8rem; }
-.note-suggest {
-	position: absolute;
-	top: calc(100% - 1.2rem);
-	left: 0;
-	z-index: 700;
-	min-width: 16rem;
-	max-height: 18rem;
-	overflow-y: auto;
-	margin: 0;
-	padding: .2rem 0;
-	list-style: none;
-}
-.note-suggest li { display: flex; align-items: center; gap: .4rem; padding: .15rem .6rem; cursor: pointer; }
-.note-suggest li.active, .note-suggest li:hover { background: #0000001a; }
-.note-suggest img { width: 24px; height: 24px; }
+/* Notes: site.css; here their places on this page */
 
 /* Perk links in notes on the dark page: gold instead of the parchment's brown */
 .list-note .tt-link, .tier-note .tt-link { color: var(--gold); }
@@ -254,11 +177,4 @@ body.panel-open .pool-dock { right: 24rem; }
 	bottom: 3px;
 }
 .tier-block:not(:hover) .tier-note.is-empty { visibility: hidden; }
-
-/* "Your note" in the detail panel (parchment) */
-.panel-note { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #0002; }
-.panel-note-title { margin: 0 0 .3rem; font-size: 1rem; }
-.panel-note .note-add, .panel-note .note-edit, .panel-note .note-hint { color: var(--ink-dim); }
-.panel-note .note-add:hover, .panel-note .note-edit:hover { color: var(--link); }
-.panel-note .note-input { background: var(--field-light); color: var(--ink); border-color: var(--parchment-edge); }
 
