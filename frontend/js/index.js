@@ -29,14 +29,14 @@ function toolTile(tool, ds) {
 	return tile;
 }
 
-// Every dataset, grouped by family, with its format and build date; each opens the Perk Browser.
-// Datasets in a format this site cannot read are greyed out, without a link
+// Every dataset, grouped by family, with its format, mod hash and build date (as the build dropdown names it); each opens
+// the Perk Browser. Datasets in a format this site cannot read are greyed out, without a link
 function datasetList(index, ds) {
 	const box = el("div", "dataset-families");
 	for (const family of index.families) {
 		const list = el("ul");
 		for (const entry of index.datasets.filter(d => d.family === family.id)) {
-			const details = ` · f${entry.formatVersion} · ${entry.build}`;
+			const details = ` · f${entry.formatVersion} · ${entry.buildName}`;
 			if (entry.readable) {
 				const entryLink = el("a", entry.id === ds.entry.id ? "current" : null, entry.release);
 				entryLink.href = datasetUrl("browser.html", entry.id);

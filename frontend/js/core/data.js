@@ -21,7 +21,10 @@ export async function loadIndex() {
 // - readable: the site can read its format. Datasets it cannot read are listed, greyed out, and never picked automatically
 // - release: the label without the build, e.g. "Hardened 1.27.1"
 // - build: the build date, with the time if another build of the same family and version has the same date
-// - label: the release, plus the build if the family and version have several builds (variants)
+// - buildName: how the build dropdown names it: the variant (the mod hash) with the build date, "36ae226d (2026-12-19)";
+//   the date alone for format 1, which has no variant
+// - label: the release, plus the variant in brackets if the family and version have several builds, "Hardened 1.27.1
+//   (36ae226d)": the hash says what the dataset holds, a date only when this site built it (format 1: the date)
 // datasets.json lists families in their order, each newest version first, and newest build first within a version
 function prepareIndex(index) {
 	for (const entry of index.datasets) {
@@ -34,7 +37,8 @@ function prepareIndex(index) {
 		const date = entry.generated.slice(0, 10);
 		const sharedDate = builds.some(d => d !== entry && d.generated.slice(0, 10) === date);
 		entry.build = sharedDate ? entry.generated.slice(0, 16).replace("T", " ") : date;
-		if (builds.length > 1) entry.label = `${entry.release} (${entry.build})`;
+		entry.buildName = entry.variant ? `${entry.variant} (${entry.build})` : entry.build;
+		if (builds.length > 1) entry.label = `${entry.release} (${entry.variant ?? entry.build})`;
 	}
 }
 

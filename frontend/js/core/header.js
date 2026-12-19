@@ -85,13 +85,14 @@ export function datasetSwitcher(index, entry, onChoose) {
 	return switcher;
 }
 
-// The builds of one version (other mod setups, or rebuilds), by build date, newest first
+// The builds of one version (other mod setups, or rebuilds), by build date, newest first; each named by its mod hash
+// and build date (buildName in data.js)
 function buildSelect(variants, entry, onChoose) {
 	const select = el("select");
 	select.setAttribute("aria-label", "Build");
-	select.title = select.dataset.title = "Builds of this version: other mod setups (see the mod list) or rebuilds";	// dataset.title: restored after a lock
+	select.title = select.dataset.title = "Builds of this version: other mod setups, named by their Mod Hash (see the mod list) and build date";	// dataset.title: restored after a lock
 	for (const d of variants) {
-		const option = new Option(d.readable ? d.build : `${d.build} (${formatNote(d.formatVersion)})`, d.id, false, d.id === entry.id);
+		const option = new Option(d.readable ? d.buildName : `${d.buildName} (${formatNote(d.formatVersion)})`, d.id, false, d.id === entry.id);
 		option.disabled = !d.readable;
 		select.append(option);
 	}

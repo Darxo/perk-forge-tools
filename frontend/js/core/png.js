@@ -65,12 +65,15 @@ export class Picture {
 		});
 	}
 
-	// Title, "by author · dataset", then the note (perk references in the accent colour), if any
+	// Title, "by author · dataset · Mod Hash", then the note (perk references in the accent colour), if any. The mod hash
+	// always: a reader cannot see which builds the site has, and can compare it with their own setup (format 1 has none:
+	// the label then)
 	header(ds, title, author, note) {
 		this.text([{ text: title, color: this.color.gold }], TITLE);
 		this.space(4);
 		const by = author.trim();
-		this.text([{ text: by ? `by ${by} · ${ds.entry.label}` : ds.entry.label, color: this.color.dim }], SUBLINE);
+		const dataset = ds.entry.variant ? `${ds.entry.release} · Mod Hash ${ds.entry.variant}` : ds.entry.label;
+		this.text([{ text: by ? `by ${by} · ${dataset}` : dataset, color: this.color.dim }], SUBLINE);
 		if (note) {
 			this.space(12);
 			this.text(noteRuns(ds, note, this.color.text, this.color.gold), NOTE);
