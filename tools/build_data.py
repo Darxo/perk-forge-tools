@@ -50,6 +50,9 @@ VARIANT_LENGTH = 8  # hex characters of SHA-256 (32 bits)
 # Shared image pool: <site>/gfx/<first 2 hash chars>/<hash><ext>, one file per distinct content, shared by all datasets
 POOL_DIR = "gfx"
 HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
+# Image paths from the log, relative to the game's gfx/: names of letters, digits, _ - space and inner dots, joined by
+# "/", ending in .png or .jpg. So never absolute, never "..", never a backslash or drive: they cannot leave gfx/
+IMAGE_PATH = re.compile(r"(?:[\w -]+(?:\.[\w -]+)*/)*[\w -]+(?:\.[\w -]+)*\.(?:png|jpg)", re.IGNORECASE)
 
 # Fixed key order in the output, so a re-export only changes lines whose values changed (clean git diffs).
 # Squirrel tables have no stable key order. Listed keys come first, in this order; all others follow alphabetically,
@@ -111,7 +114,8 @@ def read_records(log_path):
 
 
 class GameFiles:
-    """Loose files in data/ first, then archives in name order, the later archive winning."""
+    """Read-only access to the game's data folder: loose files in data/ first, then archives in name order, the later
+    archive winning. Callers pass only paths checked against IMAGE_PATH."""
 
     def __init__(self, data_dir):
         self.data_dir = data_dir
@@ -140,9 +144,10 @@ class GameFiles:
 
 
 def store_image(site, image_path, content):
-    """Stores the image in the pool under its content hash. Returns its pool file name and whether it is new."""
+    """Stores the image in the pool under its content hash. Returns its pool file name and whether it is new.
+    image_path matches IMAGE_PATH, so its suffix is .png or .jpg."""
     digest = hashlib.sha256(content).hexdigest()[:HASH_LENGTH]
-    pool_file = f"{digest[:2]}/{digest}{Path(image_path).suffix.lower() or '.png'}"
+    pool_file = f"{digest[:2]}/{digest}{Path(image_path).suffix.lower()}"
     target = site_path(site, POOL_DIR, pool_file)
     if target.is_file():
         return pool_file, False
@@ -391,6 +396,9 @@ def main():
     images = {}
     new_images = 0
     for image in sorted(end["images"]):
+        if not isinstance(image, str) or not IMAGE_PATH.fullmatch(image):
+            print(f"WARNING: image skipped, not a plain .png / .jpg path inside gfx/: {image!r}")
+            continue
         content, note = game.read("gfx/" + image)
         if note:
             print(f"{image}: {note}")
