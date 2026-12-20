@@ -139,18 +139,16 @@ def store_image(site, image_path, content):
 
 
 def prune_pool(site, index):
-    """Deletes pool files that no dataset in datasets.json references. Returns the number deleted, or None if skipped."""
+    """Deletes pool files that no dataset in datasets.json references. Returns the number deleted, or None if skipped:
+    if any dataset's image table cannot be read, nothing is deleted."""
     referenced = set()
     for entry in index["datasets"]:
         perks_path = site / entry["id"] / "perks.json"
         try:
-            images = json.loads(perks_path.read_text(encoding="utf-8")).get("images")
-        except (OSError, ValueError) as error:
-            print(f"WARNING: image pool not cleaned up, cannot read {perks_path}: {error}")
+            referenced.update(json.loads(perks_path.read_text(encoding="utf-8"))["images"].values())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print(f"WARNING: image pool not cleaned up, cannot read the image table of {perks_path}: {error!r}")
             return None
-        if images is None:
-            print(f"WARNING: dataset {entry['id']} has no image table (old layout): build it again")
-        referenced.update((images or {}).values())
 
     pool = site / POOL_DIR
     if not pool.is_dir():
@@ -411,7 +409,7 @@ def main():
     write_json(staging / "perks.json", canonical(output))
 
     if target_dir.exists():
-        shutil.rmtree(target_dir)  # also removes the gfx/ folder of the old per-dataset layout
+        shutil.rmtree(target_dir)
     staging.rename(target_dir)
     index = register_dataset(args.site, dataset, generated, families, default_family)
     pruned = prune_pool(args.site, index)
