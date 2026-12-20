@@ -3,6 +3,13 @@
 Takes the last export in the log, checks that it is complete, writes perks.json,
 stores every image it references in the website's shared image pool, and registers
 the dataset in the website's datasets.json. See EXPORT_FORMAT.md.
+
+What this script can do, for anyone checking it before running it:
+- Imports only Python standard library modules (the imports at the top of this file): no network access, starts no
+  other programs, never runs code found in data
+- Reads: the log (--log), the game's data folder (--data: loose files and .dat / .zip archives, never changed),
+  families.json next to this script, and the website's data folder (--site)
+- Writes and deletes only inside --site. Every such path is built by site_path(), which refuses anything outside
 """
 import argparse
 import hashlib
@@ -332,7 +339,7 @@ def register_dataset(site, dataset, generated, families, default_family=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--log", type=Path, default=Path.home() / "Documents" / "Battle Brothers" / "log.html")
     parser.add_argument("--data", type=Path, required=True, help="the game's data folder")
     parser.add_argument("--site", type=Path, required=True, help="the website's data folder, holding datasets.json")
