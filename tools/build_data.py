@@ -10,6 +10,7 @@ What this script can do, for anyone checking it before running it:
 - Reads: the log (--log), the game's data folder (--data: loose files and .dat / .zip archives, never changed),
   families.json next to this script, and the website's data folder (--site)
 - Writes and deletes only inside --site. Every such path is built by site_path(), which refuses anything outside
+- Asks on the console only for the label and versionFrom of a family it has never seen (see ask())
 """
 import argparse
 import hashlib
@@ -189,18 +190,8 @@ def check_pool(site, referenced):
     return missing
 
 
-def prune_pool(site, index):
-    """Deletes pool files that no dataset in datasets.json references. Returns the number deleted, or None if skipped:
-    if any dataset's image table cannot be read, nothing is deleted."""
-    referenced = set()
-    for entry in index["datasets"]:
-        perks_path = site / entry["id"] / "perks.json"
-        try:
-            referenced.update(json.loads(perks_path.read_text(encoding="utf-8"))["images"].values())
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-            print(f"WARNING: image pool not cleaned up, cannot read the image table of {perks_path}: {error!r}")
-            return None
-
+def prune_pool(site, referenced):
+    """Deletes pool files that are not in referenced (the pool files of all datasets). Returns the number deleted."""
     pool = site_path(site, POOL_DIR)
     if not pool.is_dir():
         return 0
@@ -291,7 +282,6 @@ def dataset_identity(mods, game_version, variant, args, families):
     return {
         "id": safe_id(f"{family}-{version}-{variant}"),
         "family": family,
-        "familyLabel": family_label,
         "version": version,
         "variant": variant,
         "label": args.label or f"{family_label} {version}",
@@ -418,46 +408,66 @@ def family_entries(present, families, old_families):
     return entries, new
 
 
-def register_dataset(site, dataset, generated, families, default_family=None):
-    """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index.
+def reindex(site, default_family=None):
+    """Regenerates datasets.json from the dataset folders in the site: every entry is taken from its folder's
+    perks.json, so datasets.json always matches the folders (entries of deleted folders disappear). The old file only
+    supplies the default family and the family labels and versionFrom. Then deletes unused pool files and prints what
+    changed. Checks everything before writing.
 
-    defaultFamily: default_family if given; else the one already in datasets.json (set by hand or an earlier run),
-    as long as that family still has a dataset; else DEFAULT_FAMILY if it has one; else the first family.
+    defaultFamily: default_family if given; else the one in the old datasets.json (set by hand or an earlier run), as
+    long as that family still has a dataset; else DEFAULT_FAMILY if it has one; else the first family.
     """
-    index = read_index(site)
+    if not site.is_dir():
+        raise SystemExit(f"Not a folder: {site}")
+    families = load_families()
+    old = read_index(site)
+    entries, referenced, skipped, warnings = scan_datasets(site)
+    if not entries:
+        raise SystemExit(f"datasets.json not changed: no dataset folders in {site}")
+    missing = check_pool(site, referenced)
 
-    labels = {f["id"]: f["label"] for f in index.get("families", [])}
-    labels.setdefault(dataset["family"], dataset["familyLabel"])
-    # versionFrom per family, for the website (main mods in the mod list; later: finding a family from a mod list): from
-    # the family list, else kept from datasets.json (a family built with --family only); null for vanilla, whose version
-    # is the game version
-    version_from = {f["id"]: f.get("versionFrom") for f in index.get("families", [])}
-    version_from.update({f.id: f.version_from for f in families if f != VANILLA})
+    # Stable sorts, last one first: grouped by family, newest version first, newest build first among variants of a
+    # version, then by ID: the order depends only on the folders and the family list
+    entries.sort(key=lambda d: d["id"])
+    entries.sort(key=lambda d: d["generated"], reverse=True)
+    entries.sort(key=lambda d: version_key(d["version"]), reverse=True)
+    entries.sort(key=lambda d: family_rank(d["family"], families))
 
-    datasets = [d for d in index.get("datasets", []) if d["id"] != dataset["id"]]
-    datasets.append({
-        "id": dataset["id"],
-        "family": dataset["family"],
-        "version": dataset["version"],
-        "variant": dataset["variant"],
-        "label": dataset["label"],
-        "generated": generated,
-        "formatVersion": FORMAT_VERSION,
-    })
-    # Stable sorts, last one first: grouped by family, newest version first, newest build first among variants of a version
-    datasets.sort(key=lambda d: d["generated"], reverse=True)
-    datasets.sort(key=lambda d: version_key(d["version"]), reverse=True)
-    datasets.sort(key=lambda d: family_rank(d["family"], families))
+    present = sorted({d["family"] for d in entries}, key=lambda f: family_rank(f, families))
+    if default_family and default_family not in present:
+        raise SystemExit(f"--default-family {default_family}: no dataset of that family (known: {', '.join(present)})")
+    default = next(f for f in (default_family, old.get("defaultFamily"), DEFAULT_FAMILY, present[0]) if f in present)
+    old_families = {f["id"]: f for f in old.get("families", []) if isinstance(f, dict) and "id" in f}
+    family_list, new_families = family_entries(present, families, old_families)
 
-    present = sorted({d["family"] for d in datasets}, key=lambda f: family_rank(f, families))
-    default = next(f for f in (default_family, index.get("defaultFamily"), DEFAULT_FAMILY, present[0]) if f in present)
-    index = {
-        "defaultFamily": default,
-        "families": [{"id": f, "label": labels.get(f, f.capitalize()), "versionFrom": version_from.get(f)} for f in present],
-        "datasets": datasets,
-    }
-    write_json(site_path(site, "datasets.json"), index)
-    return index
+    write_json(site_path(site, "datasets.json"), {"defaultFamily": default, "families": family_list, "datasets": entries})
+    deleted = prune_pool(site, referenced)
+
+    old_entries = {d["id"]: d for d in old.get("datasets", []) if isinstance(d, dict) and "id" in d}
+    new_ids = {d["id"] for d in entries}
+    print(f"datasets.json: {len(entries)} datasets in {len(present)} families, default family {default}")
+    unchanged = 0
+    for entry in entries:
+        if entry["id"] not in old_entries:
+            print(f"  added    {entry['id']} ({entry['label']})")
+        elif old_entries[entry["id"]] != entry:
+            print(f"  updated  {entry['id']} ({entry['label']})")
+        else:
+            unchanged += 1
+    for entry_id, entry in old_entries.items():
+        if entry_id not in new_ids:
+            print(f"  removed  {entry_id} ({entry.get('label')}): its folder is gone")
+    print(f"  {unchanged} unchanged")
+    for family in new_families:
+        print(f"new family {family['id']}: label {family['label']!r}, versionFrom {family['versionFrom'] or 'none'}")
+    if skipped:
+        print(f"skipped folders (no perks.json, or an unfinished build): {', '.join(skipped)}")
+    if deleted:
+        print(f"image pool: {deleted} unused files deleted")
+    for warning in warnings:
+        print(f"WARNING: {warning}")
+    if missing:
+        print(f"WARNING: {len(missing)} images missing from the pool, e.g. {', '.join(missing[:3])}")
 
 
 # ---- Main -----------------------------------------------------------------------------------------------------------
@@ -477,7 +487,7 @@ def parse_args():
 
 def build(args):
     """Builds one dataset from the last export in the log: checks everything first, then stores the images, writes the
-    dataset folder, updates datasets.json and cleans up the image pool."""
+    dataset folder, and ends with the reindex (datasets.json, image pool clean-up)."""
     records = read_records(args.log)
     meta = next(r for r in records if r["type"] == "meta")
     if meta.get("formatVersion") != FORMAT_VERSION:
@@ -567,8 +577,6 @@ def build(args):
     if target_dir.exists():
         shutil.rmtree(target_dir)
     staging.rename(target_dir)
-    index = register_dataset(args.site, dataset, generated, families, default_family)
-    pruned = prune_pool(args.site, index)
 
     errors = {k: t["error"] for k, t in tooltips.items() if "error" in t}
     linked = set(LINK.findall(json.dumps([perks, groups, list(tooltips.values())], ensure_ascii=False)))
@@ -576,10 +584,6 @@ def build(args):
     print(f"dataset {dataset['id']} ({dataset['label']}) written to {target_dir}")
     print(f"{len(perks)} perks, {len(groups)} perk groups in {len(categories)} categories, {len(tooltips)} tooltips, "
           f"{len(images)} of {len(end['images'])} images found, {new_images} new in the pool")
-    print(f"datasets.json: {len(index['datasets'])} datasets in {len(index['families'])} families, "
-          f"default family {index['defaultFamily']}")
-    if pruned:
-        print(f"image pool: {pruned} unused files deleted")
     if end.get("truncated"):
         print("WARNING: tooltip limit reached, some links were not followed")
     for key, error in errors.items():
@@ -588,6 +592,8 @@ def build(args):
         print(f"WARNING: {len(missing)} linked tooltips were not exported, e.g. {', '.join(missing[:3])}")
     if unknown_groups:
         print(f"WARNING: categories list perk groups that were not exported (left out): {', '.join(unknown_groups)}")
+
+    reindex(args.site, default_family)
 
 
 if __name__ == "__main__":
