@@ -302,9 +302,16 @@ def check_replacement(target_dir, perks, groups):
 # ---- Site index -----------------------------------------------------------------------------------------------------
 
 def read_index(site):
+    """The current datasets.json, or {} if there is none."""
     index_path = site / "datasets.json"
-    return json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
-
+    if not index_path.is_file():
+        return {}
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Cannot read {index_path}: {error}. Fix it, or delete it: --reindex then writes a new one "
+                         "(it only loses the default family and family labels set by hand)")
+    return index if isinstance(index, dict) else {}
 
 def register_dataset(site, dataset, generated, families, default_family=None):
     """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index.
