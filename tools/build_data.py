@@ -61,6 +61,19 @@ KEY_ORDER = ["formatVersion", "generated", "gameVersion", "dataset", "mods", "im
 KEY_RANK = {key: i for i, key in enumerate(KEY_ORDER)}
 
 
+# ---- Files ----------------------------------------------------------------------------------------------------------
+
+def site_path(site, *parts):
+    """A path inside the site folder. Every file or folder this script writes, renames or deletes is built here, or is
+    a fixed name inside a folder built here, or was found by listing one: anything that would end up outside the site
+    folder stops the script."""
+    path = site.joinpath(*parts)
+    root = site.resolve()
+    if root not in path.resolve().parents:
+        raise SystemExit(f"Refused: {path} is not inside the site folder {site}")
+    return path
+
+
 def canonical(value):
     """The same data with every object's keys in KEY_ORDER. List order is kept: it is meaningful."""
     if isinstance(value, dict):
@@ -130,7 +143,7 @@ def store_image(site, image_path, content):
     """Stores the image in the pool under its content hash. Returns its pool file name and whether it is new."""
     digest = hashlib.sha256(content).hexdigest()[:HASH_LENGTH]
     pool_file = f"{digest[:2]}/{digest}{Path(image_path).suffix.lower() or '.png'}"
-    target = site / POOL_DIR / pool_file
+    target = site_path(site, POOL_DIR, pool_file)
     if target.is_file():
         return pool_file, False
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -150,7 +163,7 @@ def prune_pool(site, index):
             print(f"WARNING: image pool not cleaned up, cannot read the image table of {perks_path}: {error!r}")
             return None
 
-    pool = site / POOL_DIR
+    pool = site_path(site, POOL_DIR)
     if not pool.is_dir():
         return 0
     deleted = 0
@@ -309,7 +322,7 @@ def register_dataset(site, dataset, generated, families, default_family=None):
         "families": [{"id": f, "label": labels.get(f, f.capitalize()), "versionFrom": version_from.get(f)} for f in present],
         "datasets": datasets,
     }
-    write_json(site / "datasets.json", index)
+    write_json(site_path(site, "datasets.json"), index)
     return index
 
 
@@ -354,7 +367,7 @@ def main():
     group_names = {g["id"]: g["name"] for g in groups}
 
     # Also checked before anything is written: an existing dataset with this ID keeps its perk and perk group lists
-    target_dir = args.site / dataset["id"]
+    target_dir = site_path(args.site, dataset["id"])
     check_replacement(target_dir, perks, groups)
 
     for record in [*perks, *groups, *categories, *tooltips.values()]:
@@ -386,7 +399,7 @@ def main():
             new_images += is_new
 
     # Build into <id>.tmp first: an existing dataset is only replaced once the new one is complete
-    staging = args.site / (dataset["id"] + ".tmp")
+    staging = site_path(args.site, dataset["id"] + ".tmp")
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir()
