@@ -471,7 +471,7 @@ For reference, when imitating the game:
 # Format Version
 
 One integer versions the whole format: the export records (mod → `build_data.py`) and `perks.json` / `datasets.json` (`build_data.py` → website).
-Current version: **2** (not yet released: may still be amended until its first release; format 1 is frozen).
+Current version: **2**. Published formats are frozen: any change is a new format version.
 
 - The mod writes it into its `meta` record (`::PerkExport.FormatVersion`); `build_data.py` refuses exports with another version (`FORMAT_VERSION`). Use the mod and the script of the same release: mod and script of different releases work together only if their format versions match
 - `perks.json` and each `datasets.json` entry record it, so a reader knows a dataset's format before loading it. The website lists a dataset of a format it cannot read (yet) greyed out and never opens it, so data published ahead of the website breaks nothing
@@ -490,7 +490,7 @@ Adding a field that readers may ignore is still a format change: the version tel
 | Version | Release | Changes |
 |---|---|---|
 | 1 | 0.3.0 | First published format |
-| 2 | not yet released | Setups without perk groups (Vanilla) get their default perk tree as one perk group. In `meta` and `perks.json`: `defaultPerkGroup`, naming that group; `maxPerkPoints`, the perk points of regular levels. Dataset IDs with a variant (hash of the mod setup), `variant` in `datasets.json` and `perks.json`; `neutral` per mod; `versionFrom` per family in `datasets.json` |
+| 2 | 0.5.0 | Setups without perk groups (Vanilla) get their default perk tree as one perk group. In `meta` and `perks.json`: `defaultPerkGroup`, naming that group; `maxPerkPoints`, the perk points of regular levels. Dataset IDs with a variant (hash of the mod setup), `variant` in `datasets.json` and `perks.json`; `neutral` per mod; `versionFrom` per family in `datasets.json` |
 
 # Known Issues
 
