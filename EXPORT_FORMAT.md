@@ -16,6 +16,7 @@ Mods like Reforged and Hardened change perks and rewrite their descriptions at r
 
 - [Mod Setups](#mod-setups)
 - [Producing a Dataset](#producing-a-dataset)
+	- [Merging Datasets](#merging-datasets)
 - [Export Records](#export-records)
 - [Files](#files)
 - [Datasets](#datasets)
@@ -61,20 +62,40 @@ python tools/build_data.py --data "<game>/data" --site "<website>/data"
 
 | Argument | Content |
 |---|---|
-| `--data` | The game's `data` folder. Required |
+| `--data` | The game's `data` folder. Required, except with `--reindex` |
 | `--site` | The website's data folder, holding `datasets.json`, the image pool `gfx/` and one folder per dataset. Required |
 | `--log` | The game's `log.html`. Default: `Documents/Battle Brothers/log.html` |
 | `--family` | Dataset family. Default: detected from the mod list (see [Datasets](#datasets)) |
 | `--version` | Dataset version. Default: version of the family's `versionFrom` mod (see [Datasets](#datasets)); the game version for Vanilla |
 | `--label` | Display name. Default: `<Family> <version>`, e.g. `Hardened 1.27.1` |
 | `--default-family` | Family the website shows by default (see [datasets.json](#datasetsjson)). Default: keep the current one |
+| `--reindex` | Build nothing: regenerate `datasets.json` from the dataset folders in `--site` (see [Merging Datasets](#merging-datasets)). Takes only `--site` and `--default-family` |
 
 The script:
 - takes the **last** export in `log.html` and refuses it if a record is missing, or if its format version differs from the script's
-- copies every image the export references out of the game's archives. A loose file in `data/` wins; among archives, the one loaded last (by name) wins, like in the game
+- copies every image the export references out of the game's archives. A loose file in `data/` wins; among archives, the one loaded last (by name) wins, like in the game. Image paths must be plain `.png` / `.jpg` paths inside `gfx/`; others are skipped with a warning
 - builds into `<id>.tmp` first, and replaces an existing dataset only when the new one is complete
-- updates `datasets.json` and deletes pool images no dataset uses any more
+- ends with a reindex (see [Merging Datasets](#merging-datasets)): updates `datasets.json` and deletes pool images no dataset uses any more
 - warns about tooltips the game failed to produce, links whose tooltip was not exported, and categories that list groups that do not exist
+- writes and deletes only inside `--site`
+
+## Merging Datasets
+
+The website finds datasets only through `datasets.json`, so a dataset folder alone does not show up. `--reindex` regenerates `datasets.json` from the dataset folders, without an export:
+
+```
+python tools/build_data.py --reindex --site "<website>/data"
+```
+
+To add a dataset built elsewhere (e.g. sent by someone else): it is built into an empty `--site` folder, and that folder's `<id>/` and `gfx/` are copied into the website's data folder. Pool files with the same name hold the same image, so overwriting them is fine. Then run `--reindex`.
+
+The reindex:
+- takes every entry from its folder's `perks.json`, so `datasets.json` always matches the folders: it adds new datasets, updates changed ones (e.g. a rebuild's new `generated`) and removes entries whose folder is gone. From the existing file it keeps only `defaultFamily` and the family fields (see [datasets.json](#datasetsjson))
+- asks for the `label` and `versionFrom` of a family that is neither in the family list (see [Datasets](#datasets)) nor in the existing file. Enter takes the defaults: the ID capitalized, and none. Without a console it takes the defaults without asking
+- skips `gfx/`, folders ending in `.tmp` (an unfinished build) and folders without `perks.json`
+- changes nothing if a `perks.json` cannot be read, names another dataset than its folder, or names pool files that are not valid pool file names; or if a referenced pool file's bytes do not match the hash in its name
+- warns about referenced images missing from the pool, and about datasets of a format version the script does not know
+- deletes pool files no dataset references, and prints what changed: added, updated, removed and unchanged datasets, new families, skipped folders
 
 # Export Records
 
@@ -133,7 +154,7 @@ Images live in a shared, **content-addressed pool**: each file is named after th
 - The `images` table of `perks.json` maps each in-game path to its pool file, relative to `data/gfx/`: `"ui/perks/perk_37.png": "3f/3f2a9c61d0e4b7a5.png"` is the file `data/gfx/3f/3f2a9c61d0e4b7a5.png`
 	- A path missing from `images` was not found in the game's archives: show no image
 - Pool file name: the first 16 hex characters of the SHA-256 of the file's bytes, in a folder named after its first 2 characters, with the original extension. All images are PNG
-- Every build deletes pool files that no dataset in `datasets.json` references
+- Every build and every reindex deletes pool files that no dataset references
 
 # Datasets
 
@@ -193,9 +214,11 @@ Add an entry to build another overhaul as its own family. Without one, `--family
 |---|---|---|
 | `defaultFamily` | string | Family shown to a first-time visitor. Kept from the existing file (it may be set by hand); `--default-family` changes it. On the first build: `vanilla` if it has a dataset, else the first family |
 | `families` | array | Families that have at least one dataset: `id`, `label`, `versionFrom` (format 2 and later). Order: the families of the family list in their order, then Vanilla, then others by ID |
-| `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release), newest `generated` first among variants of one version |
+| `datasets` | array | All datasets, grouped by family in that order, newest version first within a family (semantic version order; a pre-release sorts below its release), newest `generated` first among variants of one version, then by ID |
 
-Family fields: `versionFrom` is the family's mod from the family list (see [Datasets](#datasets)): the website shows these mods first and highlighted in a dataset's mod list. `null` for Vanilla (its version is the game version) and for a family built with `--family` alone; a family missing from the family list keeps the value from the existing file. Default (`datasets.json` written before format 2): `null`.
+`build_data.py` regenerates the whole file from the dataset folders on every build and every reindex (see [Merging Datasets](#merging-datasets)): the same folders and family list always give the same file. Only `defaultFamily` and the family labels may be changed by hand; they are kept.
+
+Family fields: `label` is kept from the existing file, else taken from the family list, else asked. `versionFrom` is the family's mod from the family list (see [Datasets](#datasets)): the website shows these mods first and highlighted in a dataset's mod list. `null` for Vanilla (its version is the game version); a family missing from the family list keeps the value from the existing file, and a new one is asked (Enter: `null`). Default (`datasets.json` written before format 2): `null`.
 
 Dataset fields: `id` (folder name), `family`, `version`, `variant` (format 2 and later; default for format 1: `null`), `label`, `generated` and `formatVersion` (as in `perks.json`).
 The first dataset of a family is its newest and that family's default. Several variants of one family and version: newest `generated` first. The website offers a third dropdown only then, listing the variants newest first, each by its variant and build date (e.g. `36ae226d (2026-12-19)`); the header's mod list shows the variant as "Mod Hash".
