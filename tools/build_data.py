@@ -4,6 +4,9 @@ Takes the last export in the log, checks that it is complete, writes perks.json,
 stores every image it references in the website's shared image pool, and registers
 the dataset in the website's datasets.json. See EXPORT_FORMAT.md.
 
+With --reindex, builds nothing: regenerates datasets.json from the dataset folders in
+--site (e.g. after copying in a dataset built elsewhere) and cleans up the image pool.
+
 What this script can do, for anyone checking it before running it:
 - Imports only Python standard library modules (the imports at the top of this file): no network access, starts no
   other programs, never runs code found in data
@@ -475,14 +478,21 @@ def reindex(site, default_family=None):
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--log", type=Path, default=Path.home() / "Documents" / "Battle Brothers" / "log.html")
-    parser.add_argument("--data", type=Path, required=True, help="the game's data folder")
+    parser.add_argument("--data", type=Path, help="the game's data folder (required unless --reindex)")
     parser.add_argument("--site", type=Path, required=True, help="the website's data folder, holding datasets.json")
     parser.add_argument("--family", help="dataset family, e.g. hardened (default: detected from the mod list)")
     parser.add_argument("--version", help="dataset version (default: the family's main mod version; the game version for vanilla)")
     parser.add_argument("--label", help="display name (default: '<Family> <version>')")
     parser.add_argument("--default-family", help="family the site shows by default (default: keep the one in datasets.json; "
                                                  f"on the first build {DEFAULT_FAMILY})")
-    return parser.parse_args()
+    parser.add_argument("--reindex", action="store_true",
+                        help="build nothing: regenerate datasets.json from the dataset folders in --site")
+    args = parser.parse_args()
+    if args.reindex and (args.data or args.family or args.version or args.label):
+        parser.error("--reindex builds nothing: --data, --family, --version and --label do not apply")
+    if not args.reindex and not args.data:
+        parser.error("--data is required to build a dataset")
+    return args
 
 
 def build(args):
@@ -597,4 +607,8 @@ def build(args):
 
 
 if __name__ == "__main__":
-    build(parse_args())
+    arguments = parse_args()
+    if arguments.reindex:
+        reindex(arguments.site, safe_id(arguments.default_family) if arguments.default_family else None)
+    else:
+        build(arguments)
