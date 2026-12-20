@@ -22,6 +22,8 @@ from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 
+# ---- Constants ------------------------------------------------------------------------------------------------------
+
 LINE = re.compile(rb"PERKEXPORT (\d+) (\d+) (\d+) (\d+) ([^<]*)")
 FORMAT_VERSION = 2  # Export format this script reads and writes, see EXPORT_FORMAT.md. Must match the mod's FormatVersion
 LINK = re.compile(r"\[(?:img)?tooltip=([^\]]+)\]")
@@ -97,6 +99,8 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
+# ---- Reading the export ---------------------------------------------------------------------------------------------
+
 def read_records(log_path):
     runs = {}
     for match in LINE.finditer(log_path.read_bytes()):
@@ -119,6 +123,8 @@ def read_records(log_path):
         raise SystemExit(f"Export {run} is incomplete (no end record, or the record count differs)")
     return records
 
+
+# ---- Game files and image pool --------------------------------------------------------------------------------------
 
 class GameFiles:
     """Read-only access to the game's data folder: loose files in data/ first, then archives in name order, the later
@@ -188,6 +194,8 @@ def prune_pool(site, index):
             folder.rmdir()
     return deleted
 
+
+# ---- Dataset identity -----------------------------------------------------------------------------------------------
 
 def version_key(version):
     """Semantic version order: 1.10.0 > 1.9.0, and a release > its pre-release (1.0.0 > 1.0.0-beta.2)."""
@@ -291,6 +299,8 @@ def check_replacement(target_dir, perks, groups):
                              "Replacing it would break share links. Nothing was written.")
 
 
+# ---- Site index -----------------------------------------------------------------------------------------------------
+
 def read_index(site):
     index_path = site / "datasets.json"
     return json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
@@ -338,7 +348,9 @@ def register_dataset(site, dataset, generated, families, default_family=None):
     return index
 
 
-def main():
+# ---- Main -----------------------------------------------------------------------------------------------------------
+
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--log", type=Path, default=Path.home() / "Documents" / "Battle Brothers" / "log.html")
     parser.add_argument("--data", type=Path, required=True, help="the game's data folder")
@@ -348,8 +360,12 @@ def main():
     parser.add_argument("--label", help="display name (default: '<Family> <version>')")
     parser.add_argument("--default-family", help="family the site shows by default (default: keep the one in datasets.json; "
                                                  f"on the first build {DEFAULT_FAMILY})")
-    args = parser.parse_args()
+    return parser.parse_args()
 
+
+def build(args):
+    """Builds one dataset from the last export in the log: checks everything first, then stores the images, writes the
+    dataset folder, updates datasets.json and cleans up the image pool."""
     records = read_records(args.log)
     meta = next(r for r in records if r["type"] == "meta")
     if meta.get("formatVersion") != FORMAT_VERSION:
@@ -463,4 +479,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    build(parse_args())
