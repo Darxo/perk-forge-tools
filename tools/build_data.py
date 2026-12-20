@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import zipfile
+from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,13 +24,14 @@ LINK = re.compile(r"\[(?:img)?tooltip=([^\]]+)\]")
 # setup of your own needs no code change), else BUILT_IN_FAMILIES. "vanilla" is always built in and last: Modern Hooks
 # registers it itself, so it is always present and acts as the fallback; its version is the game version.
 # A family's id is part of every dataset ID: never change it once datasets of that family exist
+Family = namedtuple("Family", "id label version_from")
 FAMILIES_FILE = Path(__file__).with_name("families.json")
 BUILT_IN_FAMILIES = [
-    ("hardened", "Hardened", "mod_hardened"),
-    ("reforged", "Reforged", "mod_reforged"),
-    ("legends", "Legends", "mod_legends"),
+    Family("hardened", "Hardened", "mod_hardened"),
+    Family("reforged", "Reforged", "mod_reforged"),
+    Family("legends", "Legends", "mod_legends"),
 ]
-VANILLA = ("vanilla", "Vanilla", "vanilla")
+VANILLA = Family("vanilla", "Vanilla", "vanilla")
 DEFAULT_FAMILY = "vanilla"  # site default on the first build: the unmodded game is the neutral entry point
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
@@ -173,17 +175,19 @@ def version_key(version):
 
 def family_rank(family, families):
     """Known families in priority order, then others by name."""
-    order = [f for f, _, _ in families]
+    order = [f.id for f in families]
     return (order.index(family), "") if family in order else (len(order), family)
 
 
-def safe_family(name):
-    return UNSAFE.sub("-", name.lower()).strip("-")
+def safe_id(text):
+    """Text as an ID (family IDs, dataset IDs, folder names): lower case, runs of other characters than a-z 0-9 . _ -
+    become "-"."""
+    return UNSAFE.sub("-", text.lower()).strip("-")
 
 
 def load_families(path=FAMILIES_FILE):
-    """The families in priority order as (id, label, versionFrom), vanilla last: from families.json if present,
-    else BUILT_IN_FAMILIES. The file: {"families": [{"id": ..., "label": ..., "versionFrom": <mod ID>}, ...]}"""
+    """The families in priority order as Family tuples, vanilla last: from families.json if present, else
+    BUILT_IN_FAMILIES. The file: {"families": [{"id": ..., "label": ..., "versionFrom": <mod ID>}, ...]}"""
     if not path.is_file():
         return BUILT_IN_FAMILIES + [VANILLA]
     try:
@@ -194,15 +198,15 @@ def load_families(path=FAMILIES_FILE):
         raise SystemExit(f'{path}: expected {{"families": [...]}}')
     families = []
     for entry in raw["families"]:
-        fields = tuple(entry.get(key) if isinstance(entry, dict) else None for key in ("id", "label", "versionFrom"))
+        fields = [entry.get(key) if isinstance(entry, dict) else None for key in ("id", "label", "versionFrom")]
         if not all(isinstance(value, str) and value for value in fields):
             raise SystemExit(f"{path}: every family needs the texts id, label and versionFrom: {entry}")
-        family = fields[0]
-        if family != safe_family(family):
-            raise SystemExit(f"{path}: family id '{family}' may only contain a-z 0-9 . _ -")
-        if family == VANILLA[0] or family in (f for f, _, _ in families):
-            raise SystemExit(f"{path}: family id '{family}' is built in or listed twice")
-        families.append(fields)
+        family = Family(*fields)
+        if family.id != safe_id(family.id):
+            raise SystemExit(f"{path}: family id '{family.id}' may only contain a-z 0-9 . _ -")
+        if family.id == VANILLA.id or family.id in (f.id for f in families):
+            raise SystemExit(f"{path}: family id '{family.id}' is built in or listed twice")
+        families.append(family)
     return families + [VANILLA]
 
 
@@ -218,24 +222,23 @@ def setup_variant(mods):
 
 
 def dataset_identity(mods, game_version, variant, args, families):
-    labels = {f: label for f, label, _ in families}
-    version_from = {f: mod_id for f, _, mod_id in families}
+    known = {f.id: f for f in families}
     versions = {m["id"]: m["version"] for m in mods}
 
     if args.family:
-        family = safe_family(args.family)
+        family = safe_id(args.family)
     else:
-        family = next((f for f, _, mod_id in families if mod_id in versions), VANILLA[0])
-    if family == VANILLA[0]:
+        family = next((f.id for f in families if f.version_from in versions), VANILLA.id)
+    if family == VANILLA.id:
         version = args.version or game_version  # the "vanilla" mod entry has it reshaped (1.5.1-7)
     else:
-        version = args.version or versions.get(version_from.get(family))
+        version = args.version or (versions.get(known[family].version_from) if family in known else None)
     if not version:
         raise SystemExit(f"No version known for family '{family}': pass --version")
 
-    family_label = labels.get(family, family.capitalize())
+    family_label = known[family].label if family in known else family.capitalize()
     return {
-        "id": UNSAFE.sub("-", f"{family}-{version}-{variant}".lower()).strip("-"),
+        "id": safe_id(f"{family}-{version}-{variant}"),
         "family": family,
         "familyLabel": family_label,
         "version": version,
@@ -284,7 +287,7 @@ def register_dataset(site, dataset, generated, families, default_family=None):
     # the family list, else kept from datasets.json (a family built with --family only); null for vanilla, whose version
     # is the game version
     version_from = {f["id"]: f.get("versionFrom") for f in index.get("families", [])}
-    version_from.update({f: mod_id for f, _, mod_id in families if f != VANILLA[0]})
+    version_from.update({f.id: f.version_from for f in families if f != VANILLA})
 
     datasets = [d for d in index.get("datasets", []) if d["id"] != dataset["id"]]
     datasets.append({
@@ -337,7 +340,7 @@ def main():
     dataset = dataset_identity(mods, game_version, setup_variant(mods), args, families)
 
     # Checked before anything is written: the wanted default family must have a dataset after this build
-    default_family = safe_family(args.default_family) if args.default_family else None
+    default_family = safe_id(args.default_family) if args.default_family else None
     if default_family:
         known = {d["family"] for d in read_index(args.site).get("datasets", [])} | {dataset["family"]}
         if default_family not in known:
