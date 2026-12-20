@@ -17,6 +17,7 @@ import html
 import json
 import re
 import shutil
+import sys
 import zipfile
 from collections import namedtuple
 from datetime import datetime, timezone
@@ -59,6 +60,8 @@ VARIANT_LENGTH = 8  # hex characters of SHA-256 (32 bits)
 # Shared image pool: <site>/gfx/<first 2 hash chars>/<hash><ext>, one file per distinct content, shared by all datasets
 POOL_DIR = "gfx"
 HASH_LENGTH = 16  # hex characters of SHA-256 (64 bits)
+# A pool file as perks.json names it: "<first 2 hash chars>/<HASH_LENGTH hash chars>.png" (or .jpg), nothing else
+POOL_FILE = re.compile(r"([0-9a-f]{2})/\1[0-9a-f]{14}\.(?:png|jpg)")
 # Image paths from the log, relative to the game's gfx/: names of letters, digits, _ - space and inner dots, joined by
 # "/", ending in .png or .jpg. So never absolute, never "..", never a backslash or drive: they cannot leave gfx/
 IMAGE_PATH = re.compile(r"(?:[\w -]+(?:\.[\w -]+)*/)*[\w -]+(?:\.[\w -]+)*\.(?:png|jpg)", re.IGNORECASE)
@@ -167,6 +170,23 @@ def store_image(site, image_path, content):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(content)
     return pool_file, True
+
+
+def check_pool(site, referenced):
+    """Checks every referenced pool file (names matching POOL_FILE): its content must match the hash in its name, so a
+    file copied in from elsewhere cannot replace an image under a false name. Returns the missing files; stops on a
+    mismatch before anything is written."""
+    missing, wrong = [], []
+    for name in sorted(referenced):
+        path = site_path(site, POOL_DIR, name)
+        if not path.is_file():
+            missing.append(name)
+        elif hashlib.sha256(path.read_bytes()).hexdigest()[:HASH_LENGTH] != Path(name).stem:
+            wrong.append(name)
+    if wrong:
+        raise SystemExit(f"datasets.json not changed: {len(wrong)} pool files do not match the hash in their name, "
+                         f"e.g. {', '.join(wrong[:3])}. Replace them with the right files, or delete them.")
+    return missing
 
 
 def prune_pool(site, index):
@@ -312,6 +332,91 @@ def read_index(site):
         raise SystemExit(f"Cannot read {index_path}: {error}. Fix it, or delete it: --reindex then writes a new one "
                          "(it only loses the default family and family labels set by hand)")
     return index if isinstance(index, dict) else {}
+
+
+def ask(question, default):
+    """Asks on the console; Enter takes the default. Without a console (input from a pipe or another program), takes
+    the default without asking. Windows counts its null device as a console: no input at all also takes the default."""
+    if not sys.stdin.isatty():
+        return default
+    try:
+        answer = input(f"{question} [Enter: {'none' if default is None else default}]: ").strip()
+    except EOFError:
+        print()
+        return default
+    return answer or default
+
+
+def scan_datasets(site):
+    """Reads every dataset folder in the site. Returns (entries, pool files they reference, skipped folders, warnings).
+    A folder whose perks.json cannot be used stops the script before anything is written."""
+    entries, referenced, skipped, warnings, errors = [], set(), [], [], []
+    for folder in sorted(p for p in site.iterdir() if p.is_dir() and p.name != POOL_DIR):
+        perks_path = folder / "perks.json"
+        if folder.name.endswith(".tmp") or not perks_path.is_file():
+            skipped.append(folder.name)  # an unfinished build, or not a dataset
+            continue
+        try:
+            data = json.loads(perks_path.read_text(encoding="utf-8"))
+            dataset = data["dataset"]
+            entry = {
+                "id": dataset["id"],
+                "family": dataset["family"],
+                "version": dataset["version"],
+                "variant": dataset.get("variant"),  # format 1 datasets have none
+                "label": dataset["label"],
+                "generated": data["generated"],
+                "formatVersion": data["formatVersion"],
+            }
+            images = set(data["images"].values())
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            errors.append(f"{perks_path}: not a readable dataset ({error!r})")
+            continue
+        if not all(isinstance(entry[key], str) and entry[key] for key in ("id", "family", "version", "label", "generated")):
+            errors.append(f"{perks_path}: id, family, version, label and generated must be texts")
+        elif entry["id"] != folder.name:
+            errors.append(f"{folder.name}: its perks.json names the dataset '{entry['id']}' (folder renamed?)")
+        elif entry["id"] != safe_id(entry["id"]) or entry["family"] != safe_id(entry["family"]):
+            errors.append(f"{folder.name}: dataset and family IDs may only contain a-z 0-9 . _ -")
+        elif not all(isinstance(name, str) and POOL_FILE.fullmatch(name) for name in images):
+            errors.append(f"{folder.name}: its image table names files that are not pool files")
+        else:
+            entries.append(entry)
+            referenced |= images
+            if entry["formatVersion"] not in range(1, FORMAT_VERSION + 1):
+                warnings.append(f"dataset {entry['id']} has format version {entry['formatVersion']!r}, unknown to "
+                                "this script (the website shows it greyed out if it cannot read it)")
+    if errors:
+        raise SystemExit("datasets.json not changed:\n  " + "\n  ".join(errors))
+    return entries, referenced, skipped, warnings
+
+
+def family_entries(present, families, old_families):
+    """The families entries of datasets.json, for the families that have a dataset. Returns (entries, new families).
+
+    label: kept from the old datasets.json (it may be set by hand), else from the family list, else asked (Enter: the
+    ID capitalized). versionFrom (the mod whose version names the datasets, shown first in the mod list): from the family
+    list, else kept from the old datasets.json, else asked (Enter: none). None for vanilla: its version is the game's.
+    """
+    listed = {f.id: f for f in families}
+    entries, new = [], []
+    for family in present:
+        old = old_families.get(family)
+        if family == VANILLA.id:
+            label, version_from = (old or {}).get("label") or VANILLA.label, None
+        elif family in listed:
+            label, version_from = (old or {}).get("label") or listed[family].label, listed[family].version_from
+        elif old:
+            label, version_from = old.get("label") or family.capitalize(), old.get("versionFrom")
+        else:
+            label = ask(f"New family '{family}': label", family.capitalize())
+            version_from = ask(f"New family '{family}': mod ID whose version names its datasets (versionFrom)", None)
+        entry = {"id": family, "label": label, "versionFrom": version_from}
+        if old is None:
+            new.append(entry)
+        entries.append(entry)
+    return entries, new
+
 
 def register_dataset(site, dataset, generated, families, default_family=None):
     """Adds the dataset to datasets.json, replacing an entry with the same ID. Returns the new index.
