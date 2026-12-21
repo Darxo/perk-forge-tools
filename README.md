@@ -43,12 +43,16 @@ The mod list next to the switcher shows every mod of a dataset and its mod hash.
 The site collects nothing: no telemetry, no analytics, no cookies, no accounts and no requests to third parties. It loads only its own files.
 
 - Your tier lists, perk trees and settings stay in your browser's local storage, on your device
-- Share links keep the list or perk tree after the `#`, a part of the link that browsers never send to the server
 - The host keeps standard server logs like any web host. For the official site that is GitHub Pages (see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement))
 
 What the site does make public:
 
-- Every dataset shows the game setup of whoever exported it, with all installed mods and their versions, the owned DLCs, and the build time. Make sure to remove mods you don't want others to know you are using before publishing datasets. Owned DLCs are always listed.
+- Every dataset shows
+  - the owned DLCs
+  - all installed mods and their versions
+  - the build time
+
+Make sure to remove mods you don't want others to know you are using before publishing datasets. Owned DLCs are always listed.
 
 ## Running Perk Forge locally
 
