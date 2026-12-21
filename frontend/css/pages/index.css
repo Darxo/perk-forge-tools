@@ -36,3 +36,5 @@ a.tool-tile:hover { outline: 2px solid var(--gold); }
 .point-list { margin: 0; padding-left: 1.1rem; color: var(--text-dim); }
 .point-list li { margin: .3rem 0; }
 .point-list strong { color: var(--text); }
+.self-hosting { margin: 0 0 2.5rem; color: var(--text-dim); }
+.self-hosting p { margin: 0; }

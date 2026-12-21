@@ -20,6 +20,7 @@ startPage({
 			]),
 			el("p", "release-notes", [link(`${SOURCE_URL}/releases`, "Latest release notes")]),
 			tools,
+			selfHosting(),
 			feedback(),
 			el("h2", "section-title", "Datasets"),
 			datasetList(index, ds),
@@ -77,6 +78,20 @@ function feedback() {
 				link(`${SITE_REPO_URL}/issues`, "perk-forge issues"),
 				". Datasets of mods are published only with their authors' permission.",
 			]),
+		]),
+	);
+	return section;
+}
+
+// Running the site on one's own computer: the site repository's README explains both ways
+function selfHosting() {
+	const section = el("section", "self-hosting");
+	section.append(
+		el("h2", "section-title", "Run it yourself"),
+		el("p", null, [
+			"Perk Forge runs on your own computer too: with all datasets of this site, or with datasets from your own game and mods. See ",
+			link(`${SITE_REPO_URL}#running-it-yourself`, "Running it yourself"),
+			" in the README.",
 		]),
 	);
 	return section;
