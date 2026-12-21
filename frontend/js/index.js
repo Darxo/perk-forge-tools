@@ -12,6 +12,7 @@ startPage({
 			el("h1", "page-title", "Perk Forge"),
 			el("p", "page-intro", "Tools around the perks of Battle Brothers. Every perk is shown exactly as the game shows it, "
 				+ "with full descriptions, nested tooltips and perk groups, for each supported mod setup."),
+			el("p", "release-notes", [link(`${SOURCE_URL}/releases`, "Latest release notes")]),
 			tools,
 			feedback(),
 			el("h2", "section-title", "Datasets"),
