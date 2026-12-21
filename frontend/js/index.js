@@ -21,6 +21,7 @@ startPage({
 			el("p", "release-notes", [link(`${SOURCE_URL}/releases`, "Latest release notes")]),
 			tools,
 			selfHosting(),
+			privacy(),
 			feedback(),
 			el("h2", "section-title", "Datasets"),
 			datasetList(index, ds),
@@ -58,6 +59,29 @@ function datasetList(index, ds) {
 		box.append(section);
 	}
 	return box;
+}
+
+// What the site does with visitors' data, and who wrote it. The link needs the README heading "Trust and safety"
+function privacy() {
+	const section = el("section", "privacy");
+	section.append(
+		el("h2", "section-title", "Privacy & Trust"),
+		el("ul", "point-list", [
+			el("li", null, [
+				el("strong", null, "Privacy"),
+				": no accounts, no cookies, no analytics and no requests to third parties. Your tier lists, perk trees and settings "
+					+ "stay in your browser. The web host keeps standard server logs.",
+			]),
+			el("li", null, [
+				el("strong", null, "Written by AI"),
+				": all code of this website was written by Claude, an AI model by Anthropic. I planned, tested and polished it, "
+					+ "but I have not read every line. ",
+				link(`${SOURCE_URL}#trust-and-safety`, "Trust and safety"),
+				" explains what the code can and can't do, and how to check it yourself.",
+			]),
+		]),
+	);
+	return section;
 }
 
 // Where feedback goes:the website's code lives in the tools repository, the datasets in the site repository
