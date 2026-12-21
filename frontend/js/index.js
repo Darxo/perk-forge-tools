@@ -10,8 +10,14 @@ startPage({
 
 		main.replaceChildren(
 			el("h1", "page-title", "Perk Forge"),
-			el("p", "page-intro", "Tools around the perks of Battle Brothers. Every perk is shown exactly as the game shows it, "
-				+ "with full descriptions, nested tooltips and perk groups, for each supported mod setup."),
+			el("p", "page-intro", [
+				"Tools around the perks of Battle Brothers. Every perk is shown exactly as the game shows it, "
+					+ "with full descriptions, nested tooltips and perk groups, for each supported mod setup.",
+				el("br"),
+				"Tier lists and perk trees are saved automatically, but ",
+				el("strong", null, "only in this browser"),
+				". Clearing its site data deletes them, so export the ones you want to keep as a JSON file.",
+			]),
 			el("p", "release-notes", [link(`${SOURCE_URL}/releases`, "Latest release notes")]),
 			tools,
 			feedback(),
