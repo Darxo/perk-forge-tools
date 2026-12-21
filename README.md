@@ -13,9 +13,7 @@ This repository contains the four parts that produce it:
 | **Website** | `frontend/` | The Perk Forge website itself |
 | **Deploy script** | `tools/deploy_frontend.py` | Python script: copies the website into a separate site folder for hosting |
 
-## Why an in-game export?
-
-Mods like Reforged and Hardened change perks and rewrite their descriptions at runtime. The final texts only exist inside the running game, after every mod has applied its changes, so they cannot be read from the mod sources. Perk Export runs inside the game and writes out exactly what the game would show, including every nested tooltip the perk texts link to.
+[EXPORT_FORMAT.md](EXPORT_FORMAT.md) describes the export, the datasets and every field of the data.
 
 ## Website
 
@@ -45,16 +43,20 @@ The site collects nothing: no telemetry, no analytics, no cookies, no accounts a
 - Your tier lists, perk trees and settings stay in your browser's local storage, on your device
 - The host keeps standard server logs like any web host. For the official site that is GitHub Pages (see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement))
 
-What the site does make public:
+## Running it yourself
 
-- Every dataset shows
-  - the owned DLCs
-  - all installed mods and their versions
-  - the build time
+From a game export to the website on your own computer, in three steps. You need:
 
-Make sure to remove mods you don't want others to know you are using before publishing datasets. Owned DLCs are always listed.
+- Battle Brothers
+- This repository
+  - clone it, or download "Source code" of a [release](https://github.com/Darxo/perk-forge-tools/releases)
+  - It contains the mod, the data builder, the deploy script and the website, without data
+  - Use the mod and the data builder of the same release
+- Python 3.10 or newer, no packages
 
-## Trust and safety
+Releases are tagged with a version (e.g. `0.5.0`). The mod has its own version, which changes only when the mod does. The website at <https://darxo.github.io/perk-forge/> is deployed between releases, so it may be newer than the latest release.
+
+### Trust and safety
 
 All code was written by an AI. I planned and tested it, but I have not read every line, so to some degree you have to trust it, and me. Not blindly, though: each part runs in a restricted environment, and the few places where it could do harm are small enough to check yourself or with AI.
 
@@ -83,13 +85,9 @@ My understanding of each part:
 
 **Local server.** `python -m http.server` serves every file in the folder it is started in to anyone who can reach it. So only start it in `frontend/`.
 
-## Running Perk Forge locally
+### Why an in-game export?
 
-From a game export to the website on your own computer, in three steps. You need:
-
-- Battle Brothers
-- This repository: clone it, or download "Source code" of a [release](https://github.com/Darxo/perk-forge-tools/releases). The mod, the data builder and the website of one release always match
-- Python 3.10 or newer, no packages
+Mods like Reforged and Hardened change perks and rewrite their descriptions at runtime. The final texts only exist inside the running game, after every mod has applied its changes, so they cannot be read from the mod sources. Perk Export runs inside the game and writes out exactly what the game would show, including every nested tooltip the perk texts link to.
 
 ### 1. Export from the game
 
@@ -132,7 +130,7 @@ The dataset ID ends with a mod hash: a short hash over all installed mods and th
 
 To build another overhaul as its own family, add it to `tools/families.json` (see [EXPORT_FORMAT.md](EXPORT_FORMAT.md#datasets)).
 
-Build every dataset of a website into the same data folder. All datasets share the index `datasets.json` and the image pool `gfx/`, and each build updates both. A dataset folder copied over from another data folder does not appear on the website: the index does not list it, and its images may be missing from the pool.
+Build every dataset of a website into the same data folder. All datasets share the index `datasets.json` and the image pool `gfx/`, and each build updates both. To add a dataset built elsewhere, copy its folder and its `gfx/` into the data folder, then run `python tools/build_data.py --reindex --site frontend/data`.
 
 | Argument | Content |
 |---|---|
@@ -152,12 +150,22 @@ Plain HTML, CSS and JavaScript (ES modules), no build step, no dependencies. The
 
 ```
 cd frontend
-python -m http.server 8000
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
 Then open `http://localhost:8000/`.
 
 ## Publishing
+
+### What a dataset reveals about you
+
+Every dataset shows the setup of whoever exported it:
+
+- the owned DLCs
+- all installed mods and their versions
+- the date and time the dataset was made
+
+Before exporting, remove mods you don't want others to see. Owned DLCs are always listed.
 
 ### Asking for permission
 
@@ -192,16 +200,6 @@ python tools/deploy_frontend.py --site "<site folder>" [--dry-run] [--force]
 - Checks references in HTML, CSS and JS first: absolute paths and a wrong letter case in file names (which work on Windows but fail on the host) stop the deploy, unless `--force`
 - `--dry-run` shows the changes without making them
 
-## Data format
-
-[EXPORT_FORMAT.md](EXPORT_FORMAT.md) describes the export, the datasets and every field of the data.
-
-## Releases
-
-Releases are tagged with a version (e.g. `0.4.0`). The mod has its own version, which changes only when the mod does. A release has no files of its own: its "Source code" archive contains the mod, the data builder, the deploy script and the website source, without data. Use the mod and the data builder of the same release.
-
-The website at <https://darxo.github.io/perk-forge/> is deployed from this repository between releases, so it may be newer than the latest release.
-
 ## License
 
 Perk Forge's code (the mod, the Python scripts and the website) is licensed under the [Zero-Money License](LICENSE.md): CC BY-NC-SA 4.0 with additional terms. You may copy, change and share it with credit and under the same license, but not earn money with it: no sales, no ads, no paid access and no donations, also for changed versions and copies of the website. Videos, streams, guides, articles and images made with or about Perk Forge may be monetized.
@@ -212,4 +210,4 @@ Perk texts, icons and other game content in the datasets are not covered; see Cr
 
 Battle Brothers © Overhype Studios. Perk texts and icons in the generated data belong to Overhype Studios and to the authors of the respective mods. This is a fan project, not affiliated with Overhype Studios.
 
-All code in this repository (the mod, the Python scripts and the website) was written by Claude, an AI model by Anthropic, through Claude Code. I planned the project, made the design decisions, and tested the results in the game and in the browser.
+All code in this repository (the mod, the Python scripts and the website) was written by Claude, an AI model by Anthropic, through Claude Code. I planned the project, made the design decisions, tested the results and polished the project.
