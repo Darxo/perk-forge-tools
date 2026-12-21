@@ -9,6 +9,8 @@ import { el } from "./dom.js";
 const PERK = "[data-perk], [data-perk-id]";
 let panel = null;
 let extension = () => null;
+let shownPerk = null;
+let closeOnSecondClick = false;
 
 export function initPanel(ds) {
 	panel = el("aside", "detail-panel parchment");
@@ -21,7 +23,9 @@ export function initPanel(ds) {
 		const target = event.target.closest(PERK);
 		if (!target || window.getSelection()?.toString()) return;	// selecting text is not a click on the perk
 		const perk = ds.perkById.get(target.dataset.perk ?? target.dataset.perkId);
-		if (perk) showPerk(ds, perk);
+		if (!perk) return;
+		if (closeOnSecondClick && !panel.hidden && perk === shownPerk) closePanel();
+		else showPerk(ds, perk);
 	});
 	document.addEventListener("keydown", event => {
 		if (event.key === "Escape") closePanel();
@@ -33,7 +37,13 @@ export function setPanelExtension(fn) {
 	extension = fn ?? (() => null);
 }
 
+// From now on, a click on the perk the panel already shows closes the panel (Perk Browser)
+export function enableCloseOnSecondClick() {
+	closeOnSecondClick = true;
+}
+
 export function showPerk(ds, perk) {
+	shownPerk = perk;
 	const close = button("×", closePanel, "panel-close");
 	close.title = "Close (Esc)";
 

@@ -2,7 +2,7 @@
 // View, search and filters are kept in the URL, so a filtered view can be shared; ?perk=<id> pins that perk in the panel.
 import { startPage } from "./core/page.js";
 import { perkCard, perkTile, image } from "./core/perkview.js";
-import { showPerk, perkNodes } from "./core/panel.js";
+import { showPerk, perkNodes, enableCloseOnSecondClick } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
 import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
 import { el } from "./core/dom.js";
@@ -36,6 +36,7 @@ startPage({
 		);
 		if (trees) main.append(trees.root);
 		update();
+		enableCloseOnSecondClick();
 		openLinkedPerk(ds, list);
 	},
 });
