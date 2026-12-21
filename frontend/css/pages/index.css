@@ -32,6 +32,7 @@ a.tool-tile:hover { outline: 2px solid var(--gold); }
 .dataset-family a.current { font-weight: bold; }
 .dataset-family li.unreadable { opacity: .55; }
 
+/* Privacy & Trust, Feedback, Run it yourself */
 .privacy, .feedback { margin: 0 0 2.5rem; }
 .point-list { margin: 0; padding-left: 1.1rem; color: var(--text-dim); }
 .point-list li { margin: .3rem 0; }

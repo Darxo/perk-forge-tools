@@ -1,4 +1,4 @@
-// Start page: what Perk Forge is, its tools, the datasets it holds, and where feedback goes
+// Start page: what Perk Forge is, its tools, privacy and trust, where feedback goes, how to run it yourself, and the datasets it holds
 import { startPage, SOURCE_URL, SITE_REPO_URL } from "./core/page.js";
 import { TOOLS, toolUrl, datasetUrl } from "./core/tools.js";
 import { el, link } from "./core/dom.js";
@@ -23,7 +23,7 @@ startPage({
 			selfHosting(),
 			privacy(),
 			feedback(),
-			el("h2", "section-title", "Datasets"),
+			el("h2", "section-title", "Available Datasets"),
 			datasetList(index, ds),
 		);
 	},
@@ -84,7 +84,7 @@ function privacy() {
 	return section;
 }
 
-// Where feedback goes:the website's code lives in the tools repository, the datasets in the site repository
+// Where feedback goes: the website's code lives in the tools repository, the datasets in the site repository
 function feedback() {
 	const section = el("section", "feedback");
 	section.append(
