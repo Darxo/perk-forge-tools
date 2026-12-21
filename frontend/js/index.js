@@ -59,12 +59,12 @@ function datasetList(index, ds) {
 	return box;
 }
 
-// Where feedback goes: the website's code lives in the tools repository, the datasets in the site repository
+// Where feedback goes:the website's code lives in the tools repository, the datasets in the site repository
 function feedback() {
 	const section = el("section", "feedback");
 	section.append(
 		el("h2", "section-title", "Feedback"),
-		el("ul", "feedback-list", [
+		el("ul", "point-list", [
 			el("li", null, [
 				el("strong", null, "The website"),
 				": bugs, ideas and questions about the tools go to the ",
