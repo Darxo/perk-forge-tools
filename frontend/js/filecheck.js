@@ -3,6 +3,6 @@ if (location.protocol === "file:") {
 	const box = document.createElement("pre");
 	box.className = "error";
 	box.textContent = "Perk Forge must be opened through a web server, not as a file.\n"
-		+ "Locally: python -m http.server 8000 in the frontend folder, then http://localhost:8000/";
+		+ "Locally: start quick_view.py in this folder (double-click); it opens the site in your browser.";
 	document.getElementById("main").replaceChildren(box);
 }

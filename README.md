@@ -83,7 +83,7 @@ My understanding of each part:
 
 **Deploy script (`tools/deploy_frontend.py`).** Only needed to host your own copy, and at 200 lines short enough to read in full. It copies `frontend/` into `--site` and deletes files there that `frontend/` no longer has, so the risk is a wrong folder: it refuses one without `data/datasets.json`, and `--dry-run` shows every change first. It starts one other program, `git status`, to warn about uncommitted changes.
 
-**Local server.** `python -m http.server` serves every file in the folder it is started in to anyone who can reach it. So only start it in `frontend/`.
+**Local server (`frontend/quick_view.py`).** Serves only the `frontend/` folder, reachable only from your own PC.
 
 ### Why an in-game export?
 
@@ -148,12 +148,7 @@ The builder refuses exports of another format version: use the mod and the build
 
 Plain HTML, CSS and JavaScript (ES modules), no build step, no dependencies. The site must be served over HTTP; opening the files directly does not work.
 
-```
-cd frontend
-python -m http.server 8000 --bind 127.0.0.1
-```
-
-Then open `http://localhost:8000/`.
+Double-click `frontend/quick_view.py` (or run it with `python`). It opens the site in your browser.
 
 ## Publishing
 
