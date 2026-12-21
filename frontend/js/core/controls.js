@@ -1,4 +1,4 @@
-// Form controls shared by the tools: buttons, search field, filter dropdowns, switch buttons
+// Form controls shared by the tools: buttons, search field, filter dropdowns, switch buttons, the hint about local saving
 import { el } from "./dom.js";
 
 // A plain button (type "button", so it never submits)
@@ -55,4 +55,9 @@ export function switchButtons(options, current, onChange) {
 		box.append(node);
 	}
 	return box;
+}
+
+// In the menus of saved items (My tier lists, My builds): where they are saved, and how to keep them
+export function savingHint() {
+	return el("p", "list-hint", "Saved in this browser until its site data is cleared. Export as JSON to keep a permanent copy.");
 }

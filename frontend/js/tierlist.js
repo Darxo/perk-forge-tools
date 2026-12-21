@@ -10,7 +10,7 @@ import { perkTile } from "./core/perkview.js";
 import { closeTooltips, setTooltipCompanion } from "./core/tooltip.js";
 import { setPanelExtension } from "./core/panel.js";
 import { PerkIndex, OUTSIDE } from "./core/filters.js";
-import { button, searchInput, filterSelects, switchButtons } from "./core/controls.js";
+import { button, searchInput, filterSelects, switchButtons, savingHint } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
 import { findDataset } from "./core/data.js";
 import { el } from "./core/dom.js";
@@ -155,7 +155,7 @@ class TierListPage {
 				el("td", "list-meta", (list.updated ?? "").slice(0, 10)),
 			]));
 		}
-		popup.replaceChildren(el("div", "list-popup-title", `My tier lists (${lists.length})`), table);
+		popup.replaceChildren(el("div", "list-popup-title", `My tier lists (${lists.length})`), savingHint(), table);
 	}
 
 	duplicate() {

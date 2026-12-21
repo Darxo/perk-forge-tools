@@ -18,7 +18,7 @@ import { perkTile, image } from "./core/perkview.js";
 import { setPanelExtension, showPerk, closePanel } from "./core/panel.js";
 import { setTooltipCompanion } from "./core/tooltip.js";
 import { PerkIndex } from "./core/filters.js";
-import { button, searchInput, switchButtons } from "./core/controls.js";
+import { button, searchInput, switchButtons, savingHint } from "./core/controls.js";
 import { datasetUrl } from "./core/tools.js";
 import { noteField, renderNote, noteIcon } from "./core/notes.js";
 import { el } from "./core/dom.js";
@@ -362,7 +362,7 @@ class PlannerPage {
 				el("td", "list-meta", (build.updated ?? "").slice(0, 10)),
 			]));
 		}
-		popup.replaceChildren(el("div", "list-popup-title", `My builds (${builds.length})`), table);
+		popup.replaceChildren(el("div", "list-popup-title", `My builds (${builds.length})`), savingHint(), table);
 	}
 
 	duplicate() {

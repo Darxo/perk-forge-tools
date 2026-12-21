@@ -136,6 +136,7 @@ body.panel-open { padding-right: 24rem; }
 	padding: .6rem .8rem;
 }
 .list-popup-title { margin-bottom: .3rem; font-weight: bold; }
+.list-hint { margin: 0 0 .4rem; color: var(--ink-dim); font-size: .85rem; }
 .list-popup table { border-collapse: collapse; font-size: .9rem; }
 .list-popup td { padding: .15rem .9rem .15rem 0; white-space: nowrap; }
 .list-popup a { color: var(--link); }
