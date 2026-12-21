@@ -4,14 +4,13 @@ Tools behind **Battle Brothers Perk Forge**, a website about the perks of [Battl
 
 You can find the site here: https://darxo.github.io/perk-forge/
 
-This repository contains the four parts that produce it:
+This repository contains the three parts that produce it:
 
 | Part | Folder | Purpose |
 |---|---|---|
 | **Perk Export** | `mod_perk_export/` | Battle Brothers mod: exports every perk, perk group and linked tooltip from the running game |
 | **Data builder** | `tools/build_data.py` | Python script: turns an export into a website dataset |
 | **Website** | `frontend/` | The Perk Forge website itself |
-| **Deploy script** | `tools/deploy_frontend.py` | Python script: copies the website into a separate site folder for hosting |
 
 [EXPORT_FORMAT.md](EXPORT_FORMAT.md) describes the export, the datasets and every field of the data.
 
@@ -50,7 +49,7 @@ From a game export to the website on your own computer, in three steps. You need
 - Battle Brothers
 - This repository
   - clone it, or download "Source code" of a [release](https://github.com/Darxo/perk-forge-tools/releases)
-  - It contains the mod, the data builder, the deploy script and the website, without data
+  - It contains the mod, the data builder and the website (without datasets)
   - Use the mod and the data builder of the same release
 - Python 3.10 or newer, no packages
 
@@ -80,8 +79,6 @@ My understanding of each part:
 - It reads the log, the game's `data` folder (archives read-only) and `--site`
 - It writes and deletes only inside `--site`: every such path comes from `site_path()`, which refuses anything outside. Search the file for `unlink`, `rmtree`, `rename` and `write` to check
 - Image paths from the log must match a strict pattern (no `..`, drive letters or absolute paths), so even a tampered export can't point outside the game's image folder
-
-**Deploy script (`tools/deploy_frontend.py`).** Only needed to host your own copy, and at 200 lines short enough to read in full. It copies `frontend/` into `--site` and deletes files there that `frontend/` no longer has, so the risk is a wrong folder: it refuses one without `data/datasets.json`, and `--dry-run` shows every change first. It starts one other program, `git status`, to warn about uncommitted changes.
 
 **Local server (`frontend/quick_view.py`).** Serves only the `frontend/` folder, reachable only from your own PC.
 
@@ -183,17 +180,11 @@ Recommendation for a public site:
 
 ### Hosting
 
-The site works from any static host, also under a sub-path (all paths are relative). The public site is hosted on GitHub Pages from a separate repository, which holds a copy of `frontend/` and all datasets in `data/`.
+The site works from any static host, also under a sub-path (all paths are relative). Upload the contents of `frontend/`, with your datasets in `data/`.
 
-```
-python tools/deploy_frontend.py --site "<site folder>" [--dry-run] [--force]
-```
+On GitHub Pages, add an empty file named `.nojekyll`. The host may be case-sensitive, unlike Windows: file names must match exactly.
 
-- Copies every file of `frontend/` into the site folder and deletes site files the frontend no longer has
-- Never touches the site's `data/` folder and repository files (`.git`, `.gitattributes`, `.gitignore`, `.nojekyll`, `README.md`, `LICENSE`, `LICENSE.md`, `CNAME`); adds `.nojekyll` for GitHub Pages
-- Refuses a site folder without `data/datasets.json`
-- Checks references in HTML, CSS and JS first: absolute paths and a wrong letter case in file names (which work on Windows but fail on the host) stop the deploy, unless `--force`
-- `--dry-run` shows the changes without making them
+The public site is hosted on GitHub Pages from [its own repository](https://github.com/Darxo/perk-forge).
 
 ## License
 
