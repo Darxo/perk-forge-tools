@@ -54,6 +54,35 @@ What the site does make public:
 
 Make sure to remove mods you don't want others to know you are using before publishing datasets. Owned DLCs are always listed.
 
+## Trust and safety
+
+All code was written by an AI. I planned and tested it, but I have not read every line, so to some degree you have to trust it, and me. Not blindly, though: each part runs in a restricted environment, and the few places where it could do harm are small enough to check yourself or with AI.
+
+My understanding of each part:
+
+**Website.** Your browser keeps it in a sandbox: it can't read your files, start programs or touch other websites' data.
+
+- It only sees files you pick (JSON import) and saves files only as downloads (JSON, PNG)
+- It keeps tier lists, perk trees and settings in the browser's local storage, which other websites can't read
+- It loads only its own files: the code sends requests in one place, `fetch` in `frontend/js/core/data.js`
+- Game texts are never inserted as HTML, so a dataset can't add scripts to the page
+
+**Perk Export (the mod).** Battle Brothers mods have two parts.
+- Squirrel scripts (the game's scripting language) have no general file or web access
+- JavaScript files run in the game's interface and can reach the internet. Squirrel can register them and call into the interface through a `JSHandle`
+  - **Perk Export** does neither: searching its folder for `.js`, `registerJS` and `JSHandle` finds nothing
+
+**Data builder (`tools/build_data.py`).** The part that can do the most: it creates, overwrites and deletes files. It is restricted:
+
+- It imports only Python's standard library (see the top of the file): no network modules (`urllib`, `http`, `socket`) and no `subprocess`, so it can't download, upload or start programs
+- It reads the log, the game's `data` folder (archives read-only) and `--site`
+- It writes and deletes only inside `--site`: every such path comes from `site_path()`, which refuses anything outside. Search the file for `unlink`, `rmtree`, `rename` and `write` to check
+- Image paths from the log must match a strict pattern (no `..`, drive letters or absolute paths), so even a tampered export can't point outside the game's image folder
+
+**Deploy script (`tools/deploy_frontend.py`).** Only needed to host your own copy, and at 200 lines short enough to read in full. It copies `frontend/` into `--site` and deletes files there that `frontend/` no longer has, so the risk is a wrong folder: it refuses one without `data/datasets.json`, and `--dry-run` shows every change first. It starts one other program, `git status`, to warn about uncommitted changes.
+
+**Local server.** `python -m http.server` serves every file in the folder it is started in to anyone who can reach it. So only start it in `frontend/`.
+
 ## Running Perk Forge locally
 
 From a game export to the website on your own computer, in three steps. You need:
