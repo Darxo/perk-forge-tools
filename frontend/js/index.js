@@ -74,7 +74,7 @@ function privacy() {
 			]),
 			el("li", null, [
 				el("strong", null, "Written by AI"),
-				": all code of this website was written by Claude, an AI model by Anthropic. I planned, tested and polished it, "
+				": all code of this website was written by an AI. I planned, tested and polished it, "
 					+ "but I have not read every line. ",
 				link(`${SOURCE_URL}#trust-and-safety`, "Trust and safety"),
 				" explains what the code can and can't do, and how to check it yourself.",
