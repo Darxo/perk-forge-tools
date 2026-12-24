@@ -208,7 +208,11 @@ body.chooser-open { padding-right: 24rem; }
 }
 .chooser-perk:hover { background: #0000000f; }
 .chooser-perk .perk-icon { width: 32px; height: 32px; }
-.chooser-perk.in-tree { opacity: .45; cursor: default; }
+/* In the tree: dimmed. Free lancers among them keep the pointer (a click removes them) and show their mark undimmed */
+.chooser-perk.in-tree:not(.is-lancer) { cursor: default; }
+.chooser-perk.in-tree > :not(.chooser-lancer) { opacity: .45; }
+.chooser-lancer { margin-left: auto; padding-right: .25rem; }
+.chooser-perk:not(.is-lancer) .chooser-lancer { display: none; }
 .chooser-outside { margin-top: .75rem; }
 .chooser-outside > summary { color: var(--ink-dim); cursor: pointer; }
 

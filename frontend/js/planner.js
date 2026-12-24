@@ -741,7 +741,11 @@ class PlannerPage {
 		const outside = el("div", "chooser-list");
 		this.perkRows = [];
 		for (const perk of this.ds.perks) {	// sorted by name in the dataset
-			const row = el("div", "chooser-perk", [image(this.ds, perk.icon, "", "perk-icon"), el("span", null, perk.name)]);
+			const row = el("div", "chooser-perk", [
+				image(this.ds, perk.icon, "", "perk-icon"),
+				el("span", null, perk.name),
+				el("span", "chooser-lancer", FREE_LANCER_MARK),	// shown on free lancers only (planner.css)
+			]);
 			row.dataset.perk = perk.id;	// hover: the perk tooltip
 			(this.ds.hasPerkGroups && !this.ds.isTreePerk(perk) ? outside : list).append(row);
 			this.perkRows.push({ perk, row });
@@ -806,7 +810,8 @@ class PlannerPage {
 		return box;
 	}
 
-	// A click in the chooser never opens the detail panel: it would cover the chooser
+	// A click in the chooser never opens the detail panel: it would cover the chooser. A perk row adds its perk as a free
+	// lancer, or removes that free lancer again; a perk only perk groups give does nothing
 	chooserClick(event) {
 		event.stopPropagation();
 		const groupRow = event.target.closest("[data-group-row]");
@@ -815,9 +820,14 @@ class PlannerPage {
 			return;
 		}
 		const perkRow = event.target.closest(".chooser-perk");
-		if (perkRow && !this.tree.entries.has(perkRow.dataset.perk)) {
-			model.addFreeLancer(this.ds, this.build, perkRow.dataset.perk);
+		if (!perkRow) return;
+		const id = perkRow.dataset.perk;
+		const entry = this.tree.entries.get(id);
+		if (!entry) {
+			model.addFreeLancer(this.ds, this.build, id);
 			this.changed();
+		} else if (entry.freeLancer != null) {
+			this.removeFreeLancer(this.ds.perkById.get(id));
 		}
 	}
 
@@ -844,9 +854,13 @@ class PlannerPage {
 		this.changed();
 	}
 
-	// Perks already in the tree cannot be added; their rows are dimmed. Active groups are marked
+	// Perks already in the tree are dimmed, the free lancers among them marked (a click removes those). Active groups are marked
 	renderChooserState() {
-		for (const { perk, row } of this.perkRows) row.classList.toggle("in-tree", this.tree.entries.has(perk.id));
+		for (const { perk, row } of this.perkRows) {
+			const entry = this.tree.entries.get(perk.id);
+			row.classList.toggle("in-tree", Boolean(entry));
+			row.classList.toggle("is-lancer", entry?.freeLancer != null);
+		}
 		const active = new Set(this.build.groups);
 		for (const { group, row } of this.groupRows) row.classList.toggle("is-active", active.has(group.id));
 	}
