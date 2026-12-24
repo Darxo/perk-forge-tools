@@ -63,22 +63,16 @@ Releases are tagged with a version (e.g. `0.5.0`). The mod has its own version, 
 
 ### 1. Export from the game
 
-The mod **Perk Export** writes every perk, perk group and linked tooltip of the running game into its log.
+The mod **Perk Export** writes every perk, perk group and linked tooltip of the running game into its log. It works with any mod setup, including Vanilla, Reforged and Legends.
 
 Requirements:
 
 - [Modern Hooks](https://www.nexusmods.com/battlebrothers/mods/685)
 - [MSU](https://github.com/MSUTeam/MSU): optional; adds the hotkey and the in-game popup
 
-Supported mod setups:
-
-- Any mod setup: every perk with its description; without perk groups (Vanilla), the default perk tree as one perk group
-- With Dynamic Perks and Nested Tooltips (e.g. Reforged, Hardened): also perk groups and nested tooltips
-- Legends: also its perk trees, exported as perk groups
-
 1. Install the mod:
-- Either copy the contents of `mod_perk_export/` (the folders `scripts/` and `mod_perk_export/`, not the outer folder) into the game's `data` folder.
-- Or zip those two folders and put the zip there instead (a zip is easier to remove again)
+  - Either copy the contents of `mod_perk_export/` (the folders `scripts/` and `mod_perk_export/`, not the outer folder) into the game's `data` folder.
+  - Or zip those two folders and put the zip there instead (a zip is easier to remove again)
 2. Start or load a campaign
 3. On the world map press **Ctrl+Shift+P**
 
@@ -98,7 +92,7 @@ python tools/build_data.py --data "<game folder>/data" --site frontend/data
 
 It reads the last export from `log.html`, copies every image the data references out of the game's archives, writes the dataset (e.g. `frontend/data/hardened-1.27.1-36ae226d/`) and registers it in `frontend/data/datasets.json`. `frontend/data/` is ignored by git.
 
-The dataset ID ends with a mod hash: a short hash over all installed mods and their versions, without a few known tools that never change perks (listed in EXPORT_FORMAT.md). Another mod setup therefore becomes its own dataset.
+The dataset ID ends with a short hash over all installed mods and their versions. Another mod setup therefore becomes its own dataset.
 
 To build another overhaul as its own family, add it to `tools/families.json` (see [EXPORT_FORMAT.md](EXPORT_FORMAT.md#datasets)).
 
