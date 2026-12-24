@@ -94,8 +94,11 @@ function open(anchor) {
 	place(el, anchor);
 
 	const extraContent = companion(anchor);
-	const extra = extraContent ? tooltipElement("tooltip tooltip-side parchment", extraContent) : null;
-	if (extra) placeBeside(extra, el);
+	let extra = extraContent ? tooltipElement("tooltip tooltip-side parchment", extraContent) : null;
+	if (extra && !placeBeside(extra, el, anchor)) {
+		extra.remove();
+		extra = null;
+	}
 
 	stack.push({ el, extra, anchor, lockTimer: setTimeout(() => el.classList.add("locked"), LOCK_DELAY) });
 }
@@ -108,7 +111,7 @@ function tooltipElement(className, content) {
 	return el;
 }
 
-// Below the link if it fits, else above it, else pinned to the window
+// Below the link if it fits, else above it, else right or left of it, else pinned to the window (may cover the link)
 function place(el, anchor) {
 	const rect = anchor.getBoundingClientRect();
 	const width = el.offsetWidth;
@@ -116,30 +119,48 @@ function place(el, anchor) {
 	const viewWidth = document.documentElement.clientWidth;
 	const viewHeight = document.documentElement.clientHeight;
 
+	let left = Math.max(MARGIN, Math.min(rect.left, viewWidth - width - MARGIN));
 	let top = rect.bottom + 2;
 	if (top + height > viewHeight - MARGIN) top = rect.top - height - 2;
-	if (top < MARGIN) top = Math.max(MARGIN, viewHeight - height - MARGIN);
-	const left = Math.max(MARGIN, Math.min(rect.left, viewWidth - width - MARGIN));
+	if (top < MARGIN) {
+		const right = rect.right + 2;
+		const leftOf = rect.left - width - 2;
+		if (right + width <= viewWidth - MARGIN) {
+			left = right;
+			top = Math.max(MARGIN, Math.min(rect.top, viewHeight - height - MARGIN));
+		} else if (leftOf >= MARGIN) {
+			left = leftOf;
+			top = Math.max(MARGIN, Math.min(rect.top, viewHeight - height - MARGIN));
+		} else {
+			top = Math.max(MARGIN, viewHeight - height - MARGIN);
+		}
+	}
 
 	el.style.left = `${left}px`;
 	el.style.top = `${top}px`;
 }
 
-// Right of the main tooltip, else left of it; top edges aligned, kept inside the window
-function placeBeside(el, main) {
+// Right of the main tooltip, else left of it; top edges aligned, kept inside the window.
+// Returns false if neither side has room or both would cover the link
+function placeBeside(el, main, anchor) {
 	const rect = main.getBoundingClientRect();
+	const link = anchor.getBoundingClientRect();
 	const width = el.offsetWidth;
 	const height = el.offsetHeight;
 	const viewWidth = document.documentElement.clientWidth;
 	const viewHeight = document.documentElement.clientHeight;
 
-	let left = rect.right + GAP;
-	if (left + width > viewWidth - MARGIN) left = rect.left - width - GAP;
-	left = Math.max(MARGIN, left);
 	const top = Math.max(MARGIN, Math.min(rect.top, viewHeight - height - MARGIN));
+	const left = [rect.right + GAP, rect.left - width - GAP].find(x => {
+		const inWindow = x >= MARGIN && x + width <= viewWidth - MARGIN;
+		const coversLink = x < link.right && x + width > link.left && top < link.bottom && top + height > link.top;
+		return inWindow && !coversLink;
+	});
+	if (left === undefined) return false;
 
 	el.style.left = `${left}px`;
 	el.style.top = `${top}px`;
+	return true;
 }
 
 function closeAbove(level) {
