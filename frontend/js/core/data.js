@@ -59,13 +59,15 @@ export function newestDataset(index, test = () => true) {
 
 // The dataset an ID names, if the site can read it. Else the newest readable build of the same family and version:
 // IDs before format 2 have no variant, and a rebuild of a release can get another one (EXPORT_FORMAT.md, "Datasets").
-// A share link's checksums then decide whether a tier list still fits. null if nothing fits
+// A share link's checksums then decide whether a tier list still fits. A family ID alone ("hardened") names the newest
+// readable dataset of that family, for links that always open the latest version. null if nothing fits
 export function findDataset(index, id) {
 	if (!id) return null;
 	const exact = index.datasets.find(d => d.id === id);
 	if (exact?.readable) return exact;
 	const release = id.replace(VARIANT_SUFFIX, "");
-	return newestDataset(index, d => `${d.family}-${d.version}` === release);
+	return newestDataset(index, d => `${d.family}-${d.version}` === release)
+		?? newestDataset(index, d => d.family === id);
 }
 
 // The requested dataset (or its fallback, see findDataset), else the newest readable dataset of the default family,
