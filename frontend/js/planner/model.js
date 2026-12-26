@@ -6,14 +6,16 @@
 export const ROWS = 7;	// always 7 rows: perks on row 8 or later of a group go into row 7
 export const BUILD_VERSION = 1;
 const ORIGINS = ["new", "link", "file"];	// made here, opened from a share link, imported from a file
-// The page's checkboxes, stored with each build: a build opens as it was left
+// The page's checkboxes, stored with each build: a build opens as it was left. A new tree may start locked (newBuild)
 export const VIEW_DEFAULTS = { locked: false, showWarnings: true, showAnalysis: true };
 // The default perk group's ID, the same in every dataset that has one (EXPORT_FORMAT.md, "defaultPerkGroup"): known
 // without loading the build's dataset
 const DEFAULT_GROUP = "pg.perk_export.default";
 
-// A new tree: the default perk group turned on where the dataset has one (Vanilla, format 2), else empty
+// A new tree: the default perk group turned on where the dataset has one (Vanilla, format 2), else empty. Locked if that
+// is the dataset's only perk group: the tree is complete already, so the chooser has little use
 export function newBuild(ds) {
+	const hasDefault = Boolean(ds.defaultPerkGroup) && ds.groupById.has(ds.defaultPerkGroup);
 	return {
 		version: BUILD_VERSION,
 		id: newId(),
@@ -25,11 +27,11 @@ export function newBuild(ds) {
 		title: "",
 		author: "",
 		description: "",
-		groups: ds.defaultPerkGroup && ds.groupById.has(ds.defaultPerkGroup) ? [ds.defaultPerkGroup] : [],
+		groups: hasDefault ? [ds.defaultPerkGroup] : [],
 		freeLancers: [],	// { perk, tier }
 		taken: [],
 		perkNotes: {},	// perk ID -> note
-		view: { ...VIEW_DEFAULTS },
+		view: { ...VIEW_DEFAULTS, locked: hasDefault && ds.groupById.size === 1 },
 	};
 }
 
@@ -49,12 +51,14 @@ export function hasPerks(build) {
 	return build.freeLancers.length > 0 || build.taken.length > 0 || build.groups.some(id => id !== DEFAULT_GROUP);
 }
 
-// Moves a build without perks to another dataset (the switcher is free for it): its groups become those of a new tree
-// there (the default perk group or none); title, author and notes stay
+// Moves a build without perks to another dataset (the switcher is free for it): its groups and "Lock tree" become
+// those of a new tree there (an empty tree must not hide the chooser); title, author and notes stay
 export function moveEmptyBuild(build, ds) {
 	build.dataset = ds.entry.id;
 	build.datasetInfo = { ...build.datasetInfo, family: ds.entry.family, version: ds.entry.version, label: ds.entry.label };
-	build.groups = newBuild(ds).groups;
+	const fresh = newBuild(ds);
+	build.groups = fresh.groups;
+	build.view.locked = fresh.view.locked;
 }
 
 // A stored record as a build: missing fields get their defaults, unknown fields stay (a newer page may have written them).
