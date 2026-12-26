@@ -191,6 +191,7 @@ Add an entry to build another overhaul as its own family. Without one, `--family
 - A different perk or perk group list (other mods, a new mod version) is a new dataset with its own ID
 - A share link carries a checksum of the dataset's perk ID list (perk tree links also one of its perk group ID list); the website refuses the link if one no longer matches
 - A share link or a saved tier list or perk tree whose dataset ID does not exist on a site opens with the newest dataset of the same family and version there that the site can read (e.g. an old link without a variant); the checksums decide whether it can be read
+- A link may name a family ID alone instead of a dataset ID (`?ds=hardened`): it opens the newest dataset of that family that the site can read. Family IDs are therefore permanent too. The website's own share links always carry the full dataset ID
 - Beta exception, December 2026: the published format 1 datasets were replaced by format 2 rebuilds (new IDs with a variant) and the format 1 folders deleted; old links reach the rebuilds through the fallback above, as their perk lists are unchanged. Afterwards the rules above apply again
 
 ## datasets.json
